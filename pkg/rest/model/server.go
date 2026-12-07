@@ -2,6 +2,8 @@ package model
 
 import (
 	"errors"
+	"net"
+	"strings"
 
 	"github.com/GopeedLab/gopeed/pkg/base"
 	enginewebview "github.com/GopeedLab/gopeed/pkg/download/engine/webview"
@@ -29,6 +31,19 @@ type StartConfig struct {
 	DownloadConfig    *base.DownloaderStoreConfig `json:"downloadConfig"`
 	WebViewRPCConfig  *enginewebview.RPCConfig    `json:"webViewRpcConfig,omitempty"`
 
+	// AllowAnonymous skips the requirement that a non-loopback listener has
+	// authentication. It must only be set when the operator understands that
+	// every host on the network gets full access to the downloader.
+	AllowAnonymous bool `json:"allowAnonymous,omitempty"`
+
+	// CORSOrigins lists the browser origins that may call the API from
+	// another origin. A same-origin request is always allowed, every other
+	// origin is rejected unless it is listed here.
+	CORSOrigins []string `json:"corsOrigins,omitempty"`
+	// AllowedHosts lists the extra host names a request may use. Host names
+	// that are IP literals or loopback names are always accepted.
+	AllowedHosts []string `json:"allowedHosts,omitempty"`
+
 	ProductionMode  bool
 	NativeMode      bool
 	WebViewProvider enginewebview.Provider `json:"-"`
@@ -55,7 +70,48 @@ func (cfg *StartConfig) Validate() error {
 		(cfg.WebAuth == nil || cfg.WebAuth.Username == "" || cfg.WebAuth.Password == "") {
 		return errors.New("web authentication username and password are required when API token is enabled for the web server")
 	}
+	// A listener that is reachable from the network must not be anonymous.
+	// Without a token or a password every host on the network could read the
+	// task list and rewrite the configuration.
+	if cfg.Network != "unix" && !IsLoopbackAddress(cfg.Address) && !cfg.AllowAnonymous {
+		if cfg.ApiToken == "" && (cfg.WebAuth == nil || cfg.WebAuth.Username == "" || cfg.WebAuth.Password == "") {
+			return errors.New("an API token or web authentication is required when the server listens on a non-loopback address, " +
+				"bind to 127.0.0.1 instead or configure a password")
+		}
+	}
 	return nil
+}
+
+// IsLoopbackHost reports whether the given host part of an address is a
+// loopback address. An empty host means "all interfaces" and is not
+// loopback.
+func IsLoopbackHost(host string) bool {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback()
+}
+
+// IsLoopbackAddress reports whether a "host:port" listen address only accepts
+// connections from the local machine. An empty address means the default from
+// Init, which is a loopback address.
+func IsLoopbackAddress(address string) bool {
+	if strings.TrimSpace(address) == "" {
+		return true
+	}
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		host = address
+	}
+	return IsLoopbackHost(host)
 }
 
 func (cfg *StartConfig) Init() *StartConfig {

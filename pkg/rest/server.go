@@ -23,7 +23,6 @@ import (
 	"github.com/GopeedLab/gopeed/pkg/mcpserver"
 	"github.com/GopeedLab/gopeed/pkg/rest/model"
 	"github.com/GopeedLab/gopeed/pkg/util"
-	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
 	"github.com/pkg/errors"
 )
@@ -231,10 +230,19 @@ func buildServer(startCfg *model.StartConfig, continueOnStartup bool) (*http.Ser
 		webSessions = newWebSessionStore()
 	}
 	if enableWebAuth {
+		loginLimiter := newLoginRateLimiter()
 		r.Methods(http.MethodPost).Path("/api/web/login").HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			key := clientKey(r)
+			if !loginLimiter.allow(key) {
+				WriteStatusJson(w, http.StatusTooManyRequests, model.NewErrorResult("too many login attempts", model.CodeUnauthorized))
+				return
+			}
 			var loginReq model.WebAuth
 			if ReadJson(r, w, &loginReq) {
-				if loginReq.Username == startCfg.WebAuth.Username && loginReq.Password == startCfg.WebAuth.Password {
+				userMatched := constantTimeEqual(loginReq.Username, startCfg.WebAuth.Username)
+				passwordMatched := constantTimeEqual(loginReq.Password, startCfg.WebAuth.Password)
+				if userMatched && passwordMatched {
+					loginLimiter.succeed(key)
 					sessionID, expiresAt, err := webSessions.create()
 					if err != nil {
 						WriteJson(w, model.NewErrorResult(err.Error()))
@@ -254,6 +262,7 @@ func buildServer(startCfg *model.StartConfig, continueOnStartup bool) (*http.Ser
 					WriteJson(w, model.NewNilResult())
 					return
 				}
+				loginLimiter.fail(key)
 			}
 			WriteStatusJson(w, http.StatusUnauthorized, model.NewErrorResult("unauthorized", model.CodeUnauthorized))
 		})
@@ -327,13 +336,15 @@ func buildServer(startCfg *model.StartConfig, continueOnStartup bool) (*http.Ser
 		})
 	})
 
-	server := &http.Server{Handler: handlers.CORS(
-		handlers.AllowedHeaders([]string{"Accept", "Content-Type", "Authorization", "X-Api-Token", "Mcp-Method", "Mcp-Name", "Mcp-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID"}),
-		handlers.AllowedMethods([]string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}),
-		handlers.AllowedOrigins([]string{"*"}),
-		handlers.ExposedHeaders([]string{"Mcp-Session-Id"}),
-		handlers.AllowCredentials(),
-	)(r)}
+	// A loopback listener without authentication is reachable by every page
+	// the user opens in their browser, so the Host header has to be checked
+	// to rule out DNS rebinding. A listener that already requires a token or
+	// a password does not depend on this.
+	if startCfg.Network != "unix" && isLoopbackAddress(startCfg.Address) && !enableApiToken && !enableWebAuth {
+		r.Use(hostGuardMiddleware(startCfg.AllowedHosts))
+	}
+
+	server := &http.Server{Handler: corsMiddleware(startCfg.CORSOrigins, []string{"Mcp-Session-Id"})(r)}
 	return server, listener, nil
 }
 
@@ -452,7 +463,45 @@ func resolvePath(urlPath string, prefix string) (identity string, path string, e
 		err = os.ErrNotExist
 		return
 	}
-	return matched[1], matched[2], nil
+	identity, path = matched[1], matched[2]
+	// The remainder is used to open a file inside the task or extension
+	// folder. It must not be able to leave that folder.
+	if !isSafeRelativeFilePath(path) {
+		err = os.ErrNotExist
+		return
+	}
+	return identity, path, nil
+}
+
+// isSafeRelativeFilePath reports whether p stays inside the directory it is
+// resolved against. Backslashes are rejected as well because they are
+// directory separators on Windows while path.Clean only handles slashes, so
+// a "..\\" segment would survive the cleaning and escape the root.
+func isSafeRelativeFilePath(p string) bool {
+	if p == "" {
+		return false
+	}
+	if strings.ContainsAny(p, "\\\x00") {
+		return false
+	}
+	for _, segment := range strings.Split(p, "/") {
+		if segment == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// isWithinDir reports whether target is root or lives below it.
+func isWithinDir(root string, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return true
 }
 
 // handle task file resource
@@ -469,7 +518,12 @@ func (e *taskFileSystem) Open(name string) (http.File, error) {
 	if task == nil {
 		return nil, os.ErrNotExist
 	}
-	return os.Open(filepath.Join(task.Meta.RootDirPath(), path))
+	root := task.Meta.RootDirPath()
+	target := filepath.Join(root, path)
+	if !isWithinDir(root, target) {
+		return nil, os.ErrNotExist
+	}
+	return os.Open(target)
 }
 
 // handle extension file resource
@@ -487,7 +541,11 @@ func (e *extensionFileSystem) Open(name string) (http.File, error) {
 		return nil, os.ErrNotExist
 	}
 	extensionPath := Downloader.ExtensionPath(extension)
-	return os.Open(filepath.Join(extensionPath, path))
+	target := filepath.Join(extensionPath, path)
+	if !isWithinDir(extensionPath, target) {
+		return nil, os.ErrNotExist
+	}
+	return os.Open(target)
 }
 
 type embedCacheFileSystem struct {

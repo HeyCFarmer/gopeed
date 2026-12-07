@@ -20,6 +20,7 @@ type args struct {
 	Password          *string  `json:"password"`
 	ApiToken          *string  `json:"apiToken"`
 	MCPEnable         bool     `json:"mcpEnable"`
+	AllowAnonymous    bool     `json:"allowAnonymous"`
 	StorageDir        *string  `json:"storageDir"`
 	WhiteDownloadDirs []string `json:"whiteDownloadDirs"`
 	// DownloadConfig when the first time to start the server, it will be configured as initial value
@@ -55,6 +56,8 @@ func loadCliArgs() *args {
 	cfg.ApiToken = flag.String("T", "", "API token (requires web authentication with username and password)")
 	flag.StringVar(cfg.ApiToken, "api-token", "", "API token (requires web authentication with username and password)")
 	flag.BoolVar(&cfg.MCPEnable, "mcp-enable", false, "Enable MCP endpoint")
+	flag.BoolVar(&cfg.AllowAnonymous, "allow-anonymous", false,
+		"Allow an unauthenticated server on a non-loopback address. Every host on the network will be able to read and control the downloader.")
 	cfg.TempDir = flag.String("temp-dir", "", "Temporary directory (defaults to the OS temporary directory)")
 	cfg.StorageDir = flag.String("d", "", "Storage directory")
 	flag.StringVar(cfg.StorageDir, "storage-dir", "", "Storage directory")

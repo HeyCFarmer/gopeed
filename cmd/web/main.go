@@ -56,11 +56,18 @@ func main() {
 		WhiteDownloadDirs: args.WhiteDownloadDirs,
 		ApiToken:          *args.ApiToken,
 		MCPEnable:         args.MCPEnable,
+		AllowAnonymous:    args.AllowAnonymous,
 		DownloadConfig:    args.DownloadConfig,
 		ProductionMode:    true,
 		WebEnable:         true,
 		WebFS:             sub,
 		WebAuth:           webAuth,
+	}
+	if args.AllowAnonymous && webAuth == nil && *args.ApiToken == "" {
+		fmt.Fprintln(os.Stderr,
+			"WARNING: the server is running without authentication on "+cfg.Address+
+				". Every host that can reach this address can read your task list, "+
+				"your configuration and control your downloads.")
 	}
 	if err := cmd.Start(cfg); err != nil {
 		fmt.Fprintln(os.Stderr, err)

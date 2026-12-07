@@ -2,7 +2,10 @@ services:
     gopeed:
       container_name: gopeed
       ports:
-        - 9999:9999 # HTTP port (host:container)
+        # Bind to the loopback interface only. The server refuses to start on
+        # a non-loopback address without authentication, so expose it through
+        # a reverse proxy or publish a specific address instead.
+        - 127.0.0.1:9999:9999 # HTTP port (host:container)
       environment:
         - PUID=0
         - PGID=0
@@ -12,4 +15,6 @@ services:
         #- ~/gopeed/storage:/app/storage # if you need to mount storage path, uncomment this line
       restart: unless-stopped
       image: liwei2633/gopeed
-      # command: -u Username -p Password # optional authentication
+      # Authentication is required when the server is reachable from the
+      # network. Set a username and a password, and change them.
+      # command: -u Username -p Password

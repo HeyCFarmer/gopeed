@@ -32,6 +32,46 @@ func TestStartConfigValidateWebAPIToken(t *testing.T) {
 			name:   "native REST API token",
 			config: &StartConfig{NativeMode: true, ApiToken: "token"},
 		},
+		{
+			name:    "non-loopback without authentication",
+			config:  &StartConfig{WebEnable: true, Address: "0.0.0.0:9999"},
+			wantErr: true,
+		},
+		{
+			name: "non-loopback with web authentication",
+			config: &StartConfig{
+				WebEnable: true,
+				Address:   "0.0.0.0:9999",
+				WebAuth: &WebAuth{
+					Username: "admin",
+					Password: "secret",
+				},
+			},
+		},
+		{
+			name: "non-loopback with an API token",
+			config: &StartConfig{
+				WebEnable: true,
+				Address:   "0.0.0.0:9999",
+				ApiToken:  "token",
+				WebAuth: &WebAuth{
+					Username: "admin",
+					Password: "secret",
+				},
+			},
+		},
+		{
+			name: "non-loopback with an explicit anonymous opt-in",
+			config: &StartConfig{
+				WebEnable:      true,
+				Address:        "0.0.0.0:9999",
+				AllowAnonymous: true,
+			},
+		},
+		{
+			name:   "loopback without authentication",
+			config: &StartConfig{WebEnable: true, Address: "127.0.0.1:9999"},
+		},
 	}
 
 	for _, tt := range tests {

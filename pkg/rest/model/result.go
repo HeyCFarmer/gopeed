@@ -10,6 +10,8 @@ const (
 	CodeUnauthorized RespCode = 1001
 	// CodeInvalidParam is the error code for invalid parameter
 	CodeInvalidParam RespCode = 1002
+	// CodeForbidden is the error code for a request that is not allowed
+	CodeForbidden RespCode = 1003
 	// CodeTaskNotFound is the error code for task not found
 	CodeTaskNotFound RespCode = 2001
 )
