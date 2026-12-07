@@ -48,10 +48,19 @@ sudo apt install -y clang cmake ninja-build pkg-config \
 
 ## 3. 构建
 
+> **推荐直接用一键脚本**：`./scripts/build.sh <android|linux|macos|windows|all>`。
+> 完整说明见 [`scripts/README.md`](scripts/README.md)。
+> 下面是需要手动执行时的等价步骤。
+
+### 3.0 通用前提
+
+* Go **1.27.4**
+* Flutter **3.41.6**（`ui/flutter/pubspec.yaml` 里的 `flutter: ">=3.41.6"`，CI 用的就是这个版本）
+  —— 用更新的 Flutter（例如 3.50.x）会导致 Android 构建失败（Gradle wrapper 版本不够）。
+
 ### 3.1 Web / Docker（推荐用于自用服务端）
 
 ```bash
-git checkout harden/self-use
 cd ui/flutter
 flutter pub get
 
@@ -84,6 +93,10 @@ cd ui/flutter
 flutter build apk --release      # 同样不要传 GA4_*
 flutter build ipa --release
 ```
+
+Android 的 release 签名材料只放在 `ui/flutter/android/local.properties`，
+Gradle 自己读取，构建脚本不会把密码带进环境变量或 shell 历史。
+详见 [`scripts/README.md`](scripts/README.md#签名材料不会经过shell)。
 
 ### 3.4 如果你确实想要统计（可选）
 
