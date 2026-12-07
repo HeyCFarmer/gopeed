@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/GopeedLab/gopeed/internal/fetcher"
 	"github.com/GopeedLab/gopeed/internal/githubmirror"
@@ -389,6 +390,10 @@ func doTrigger[T any](d *Downloader, event ActivationEvent, req *base.Request, c
 					storage:  d.storage,
 					identity: ext.buildIdentity(),
 				}
+				if !isSafeRelativePath(script.Entry) {
+					gopeed.Logger.logger.Error().Msgf("[%s] script entry path is not allowed", ext.buildIdentity())
+					continue
+				}
 				scriptFilePath := filepath.Join(d.ExtensionPath(ext), script.Entry)
 				if _, err = os.Stat(scriptFilePath); os.IsNotExist(err) {
 					gopeed.Logger.logger.Error().Err(err).Msgf("[%s] script file not exist", ext.buildIdentity())
@@ -503,7 +508,82 @@ func (e *Extension) validate() error {
 	if e.Version == "" {
 		return fmt.Errorf("extension version is required")
 	}
+	// The manifest comes from a remote repository. The author and the name
+	// are used to build the installation directory, so they must never be
+	// able to escape it.
+	if !isSafePathSegment(e.Name) {
+		return fmt.Errorf("extension name %q is not a valid directory name", e.Name)
+	}
+	if e.Author != "" && !isSafePathSegment(e.Author) {
+		return fmt.Errorf("extension author %q is not a valid directory name", e.Author)
+	}
+	for _, script := range e.Scripts {
+		if !isSafeRelativePath(script.Entry) {
+			return fmt.Errorf("extension script entry %q is not a valid relative path", script.Entry)
+		}
+	}
 	return nil
+}
+
+// isSafePathSegment reports whether s can be used as a single directory name.
+// It rejects path separators, parent references and anything else that could
+// move the installation directory outside of the extensions folder.
+func isSafePathSegment(s string) bool {
+	if s == "" || s == "." || s == ".." || len(s) > 128 {
+		return false
+	}
+	if strings.HasPrefix(s, ".") {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' || r == '.' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// isSafeExtensionIdentity reports whether an extension identity can be used
+// as a directory name. The identity is "author@name" or just "name".
+func isSafeExtensionIdentity(identity string) bool {
+	if identity == "" {
+		return false
+	}
+	parts := strings.Split(identity, "@")
+	if len(parts) > 2 {
+		return false
+	}
+	for _, part := range parts {
+		if !isSafePathSegment(part) {
+			return false
+		}
+	}
+	return true
+}
+
+// isSafeRelativePath reports whether p is a relative path that stays inside
+// the directory it is resolved against.
+func isSafeRelativePath(p string) bool {
+	if p == "" || filepath.IsAbs(p) {
+		return false
+	}
+	// A backslash is a directory separator on Windows but a normal character
+	// on Unix. Reject it everywhere so a manifest cannot be safe on one
+	// platform and unsafe on another.
+	if strings.ContainsAny(p, "\\\x00") {
+		return false
+	}
+	normalized := filepath.ToSlash(filepath.Clean(p))
+	if normalized == "." || normalized == ".." || strings.HasPrefix(normalized, "../") {
+		return false
+	}
+	for _, segment := range strings.Split(normalized, "/") {
+		if segment == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *Extension) buildIdentity() string {

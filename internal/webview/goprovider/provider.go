@@ -184,6 +184,9 @@ func (p *pageWrapper) AddInitScript(script string) error {
 }
 
 func (p *pageWrapper) Goto(url string, opts enginewebview.GotoOptions) error {
+	if err := enginewebview.ValidateNavigationURL(url); err != nil {
+		return err
+	}
 	startedAt := time.Now()
 	p.drainLoads()
 	for {

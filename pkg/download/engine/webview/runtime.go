@@ -153,6 +153,9 @@ func (p *PageHandle) AddInitScript(script string) error {
 }
 
 func (p *PageHandle) Goto(url string, opts ...map[string]any) error {
+	if err := ValidateNavigationURL(url); err != nil {
+		return err
+	}
 	page, err := p.page()
 	if err != nil {
 		return err

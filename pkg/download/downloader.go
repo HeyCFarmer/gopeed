@@ -280,7 +280,21 @@ func (d *Downloader) Setup() error {
 	if extensions == nil {
 		extensions = make([]*Extension, 0)
 	}
-	d.extensions = extensions
+	// Drop extensions whose identity is not a safe directory name. They can
+	// only come from a storage file that was written before the identity was
+	// validated, and they would resolve outside of the extensions folder.
+	safeExtensions := make([]*Extension, 0, len(extensions))
+	for _, ext := range extensions {
+		if ext == nil {
+			continue
+		}
+		if !isSafeExtensionIdentity(ext.Identity) {
+			d.Logger.Warn().Msgf("skip extension with unsafe identity %q", ext.Identity)
+			continue
+		}
+		safeExtensions = append(safeExtensions, ext)
+	}
+	d.extensions = safeExtensions
 
 	// Auto-cleanup non-existing tasks on startup
 	d.cleanupNonExistingTasks()
