@@ -5,6 +5,8 @@
 *.so
 *.dylib
 ui/flutter/dist/
+# Local release build output (scripts/build.sh)
+/dist/
 # Test binary, built with `go test -c`
 *.test
 

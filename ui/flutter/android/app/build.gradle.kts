@@ -1,5 +1,6 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -8,8 +9,53 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val apkKeyPassword = System.getenv("APK_KEY_PASSWORD")
-val apkStorePassword = System.getenv("APK_STORE_PASSWORD")
+// The signing material is read straight from the git ignored
+// android/local.properties file. The values never leave Gradle: they are not
+// passed through the environment and they are never written into the
+// repository. The environment variables are only a fallback so that CI keeps
+// working the way it always did.
+//
+// Supported keys in local.properties:
+//
+//   meglobal.storeFile=<path to the .jks>
+//   meglobal.storePassword=<password>
+//   meglobal.keyAlias=<alias>
+//   meglobal.keyPassword=<password>
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+
+fun signingProperty(propertyName: String, envName: String): String? {
+    val fromFile = localProperties.getProperty(propertyName)?.trim()
+    if (!fromFile.isNullOrEmpty()) {
+        return fromFile
+    }
+    val fromEnv = System.getenv(envName)?.trim()
+    if (!fromEnv.isNullOrEmpty()) {
+        return fromEnv
+    }
+    return null
+}
+
+val apkStoreFile = signingProperty("meglobal.storeFile", "APK_KEYSTORE")
+val apkStorePassword = signingProperty("meglobal.storePassword", "APK_STORE_PASSWORD")
+val apkKeyPassword = signingProperty("meglobal.keyPassword", "APK_KEY_PASSWORD")
+val apkKeyAlias = signingProperty("meglobal.keyAlias", "APK_KEY_ALIAS")
+
+// Resolve the keystore against the module directory, the android directory
+// and the file system root, so both relative and absolute paths work.
+fun resolveKeystore(rootDir: File, moduleDir: File, path: String?): File {
+    if (path.isNullOrBlank()) {
+        return File(moduleDir, "upload-keystore.jks")
+    }
+    val candidates = listOf(File(rootDir, path), File(moduleDir, path), File(path))
+    return candidates.firstOrNull { it.isFile } ?: candidates.first()
+}
+
+val androidRootDir = rootProject.projectDir
+val androidModuleDir = project.projectDir
 
 android {
     namespace = "com.gopeed.gopeed"
@@ -39,9 +85,9 @@ android {
 
     signingConfigs {
         create("release") {
-            keyAlias = "upload"
+            keyAlias = apkKeyAlias ?: "upload"
             keyPassword = apkKeyPassword
-            storeFile = file("upload-keystore.jks")
+            storeFile = resolveKeystore(androidRootDir, androidModuleDir, apkStoreFile)
             storePassword = apkStorePassword
         }
     }
@@ -49,10 +95,13 @@ android {
     buildTypes {
         release {
             signingConfig =
-                if (!apkKeyPassword.isNullOrEmpty() && !apkStorePassword.isNullOrEmpty()) {
-                    signingConfigs.getByName("release")
-                } else {
-                    signingConfigs.getByName("debug")
+                when {
+                    // An explicit opt-out, used by scripts/build.sh --no-sign.
+                    (project.findProperty("gopeed.unsigned") as String?)?.toBoolean() == true ->
+                        signingConfigs.getByName("debug")
+                    !apkStorePassword.isNullOrEmpty() && !apkKeyPassword.isNullOrEmpty() ->
+                        signingConfigs.getByName("release")
+                    else -> signingConfigs.getByName("debug")
                 }
         }
     }
