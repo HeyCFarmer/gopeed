@@ -83,8 +83,10 @@ func (d *Downloader) fetchPublicResource(ctx context.Context, raw string, limit 
 	return d.fetchResource(ctx, raw, limit, true, validate)
 }
 
-// fetchResource races complete, validated responses. A successful HEAD alone
-// cannot win, and failed candidates never discard a usable official response.
+// fetchResource tries the official source first and only falls back to the
+// configured mirrors when it fails. The candidates are tried sequentially on
+// purpose: racing them would disclose the client address to every configured
+// mirror operator even though one request to the official source is enough.
 func (d *Downloader) fetchResource(ctx context.Context, raw string, limit int64, publicOnly bool, validate func([]byte) error) ([]byte, error) {
 	cfg, err := d.GetConfig()
 	if err != nil {
@@ -95,8 +97,11 @@ func (d *Downloader) fetchResource(ctx context.Context, raw string, limit int64,
 		return nil, err
 	}
 	defer client.CloseIdleConnections()
-	return githubmirror.Race(ctx, cfg.GithubMirror, raw,
-		githubmirror.Options[[]byte]{Kind: githubmirror.Resource, Timeout: 30 * time.Second},
+	return githubmirror.Fallback(ctx, cfg.GithubMirror, raw,
+		// The candidates are tried one after the other, so the per candidate
+		// timeout has to stay small enough for all of them to fit into the
+		// caller's budget.
+		githubmirror.Options[[]byte]{Kind: githubmirror.Resource, Timeout: 15 * time.Second},
 		func(ctx context.Context, candidate string) ([]byte, error) {
 			if publicOnly {
 				if err := validatePublicURL(ctx, candidate); err != nil {
