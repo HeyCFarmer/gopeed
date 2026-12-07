@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/GopeedLab/gopeed/internal/fetcher"
@@ -14,6 +16,27 @@ import (
 const (
 	webhookTimeout = 10 * time.Second
 )
+
+// validateWebhookURL rejects a webhook target that is not a plain HTTP
+// endpoint. A custom scheme could be handed to the operating system and a
+// redirect could point the request at a different protocol.
+func validateWebhookURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid webhook URL: %w", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("webhook URL scheme %q is not allowed", u.Scheme)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("webhook URL has no host")
+	}
+	if u.User != nil {
+		return fmt.Errorf("webhook URL must not contain credentials")
+	}
+	return nil
+}
 
 // WebhookEvent represents the type of webhook event
 type WebhookEvent string
@@ -101,6 +124,9 @@ func (d *Downloader) sendWebhookToUrl(url string, data *WebhookData) (int, error
 	if url == "" {
 		return 0, fmt.Errorf("webhook URL is empty")
 	}
+	if err := validateWebhookURL(url); err != nil {
+		return 0, err
+	}
 
 	jsonData, err := json.Marshal(data)
 	if err != nil {
@@ -109,6 +135,12 @@ func (d *Downloader) sendWebhookToUrl(url string, data *WebhookData) (int, error
 
 	client := &http.Client{
 		Timeout: webhookTimeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("too many redirects")
+			}
+			return validateWebhookURL(req.URL.String())
+		},
 	}
 
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewBuffer(jsonData))
