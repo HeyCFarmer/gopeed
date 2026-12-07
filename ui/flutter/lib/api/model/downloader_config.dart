@@ -244,7 +244,7 @@ class ExtraConfig {
     this.bookmarks = const {},
     this.createHistory = const [],
     this.runAsMenubarApp = false,
-    this.analyticsEnabled = true,
+    this.analyticsEnabled = false,
     this.deviceId = '',
   }) : windowState = windowState ?? WindowStateConfig();
 

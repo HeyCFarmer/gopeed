@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as path;
 
 import '../../api/model/downloader_config.dart';
+import '../../util/analytics.dart';
 
 /// Reads the downloader config, applies first-launch defaults and persists
 /// the result when the init changed it. Persisting is skipped when the
@@ -10,6 +11,7 @@ Future<DownloaderConfig> loadDownloaderConfig({
   required Future<DownloaderConfig> Function() load,
   required Future<void> Function(DownloaderConfig config) save,
   required Future<String> Function() defaultDownloadDir,
+  bool? analyticsConfigured,
   void Function(Object error, StackTrace stackTrace)? onLoadError,
   void Function(Object error, StackTrace stackTrace)? onSaveError,
 }) async {
@@ -22,7 +24,11 @@ Future<DownloaderConfig> loadDownloaderConfig({
     config = DownloaderConfig()..extra.analyticsEnabled = false;
     loaded = false;
   }
-  final changed = await initDownloaderConfig(config, defaultDownloadDir: defaultDownloadDir);
+  final changed = await initDownloaderConfig(
+    config,
+    defaultDownloadDir: defaultDownloadDir,
+    analyticsConfigured: analyticsConfigured,
+  );
   if (loaded && changed) {
     // Persist the seeded categories so the backend can route
     // downloads to them right away instead of waiting for the settings page
@@ -43,9 +49,18 @@ Future<DownloaderConfig> loadDownloaderConfig({
 Future<bool> initDownloaderConfig(
   DownloaderConfig config, {
   required Future<String> Function() defaultDownloadDir,
+  bool? analyticsConfigured,
 }) async {
   var changed = false;
   final extra = config.extra;
+  final analyticsAvailable = analyticsConfigured ?? AnalyticsConfig.isConfigured;
+  if (extra.analyticsEnabled && !analyticsAvailable) {
+    // This build has no analytics endpoint, so the switch cannot take
+    // effect. Keep the stored value in sync with the build instead of
+    // showing an enabled switch that never reports anything.
+    extra.analyticsEnabled = false;
+    changed = true;
+  }
   if (extra.themeMode.isEmpty) {
     extra.themeMode = 'system';
   }

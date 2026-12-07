@@ -35,18 +35,39 @@ void main() {
       expect(config.extra.analyticsEnabled, isFalse);
     });
 
-    for (final analyticsEnabled in [false, true]) {
-      test('preserves the saved analytics preference ($analyticsEnabled)', () async {
-        final stored = configWith()..extra.analyticsEnabled = analyticsEnabled;
-        final config = await loadDownloaderConfig(
-          load: () async => stored,
-          save: (_) async {},
-          defaultDownloadDir: () async => '/downloads',
-        );
+    test('preserves the saved analytics preference when the build can report', () async {
+      final stored = configWith()..extra.analyticsEnabled = true;
+      final config = await loadDownloaderConfig(
+        load: () async => stored,
+        save: (_) async {},
+        defaultDownloadDir: () async => '/downloads',
+        analyticsConfigured: true,
+      );
 
-        expect(config.extra.analyticsEnabled, analyticsEnabled);
-      });
-    }
+      expect(config.extra.analyticsEnabled, isTrue);
+    });
+
+    test('clears a stale analytics preference when the build has no endpoint', () async {
+      final stored = configWith()..extra.analyticsEnabled = true;
+      final config = await loadDownloaderConfig(
+        load: () async => stored,
+        save: (_) async {},
+        defaultDownloadDir: () async => '/downloads',
+        analyticsConfigured: false,
+      );
+
+      expect(config.extra.analyticsEnabled, isFalse);
+    });
+
+    test('keeps analytics disabled when the preference was never enabled', () async {
+      final config = await loadDownloaderConfig(
+        load: () async => configWith(),
+        save: (_) async {},
+        defaultDownloadDir: () async => '/downloads',
+      );
+
+      expect(config.extra.analyticsEnabled, isFalse);
+    });
 
     test('skips persist when init changed nothing', () async {
       var saved = 0;

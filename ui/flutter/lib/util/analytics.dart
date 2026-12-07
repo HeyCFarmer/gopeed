@@ -1,7 +1,5 @@
 import 'dart:io';
 
-import 'package:android_id/android_id.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -10,13 +8,22 @@ import 'log_util.dart';
 import 'package_info.dart';
 
 /// GA4 Measurement Protocol configuration supplied by the release build.
+///
+/// Analytics are opt-in at build time: a build that does not define
+/// `GA4_ENABLED` never sends anything, even when a measurement id and api
+/// secret happen to be embedded in the binary.
 class AnalyticsConfig {
   const AnalyticsConfig._();
+
+  /// Build time opt-in. Keep this false (or omit it) for a fully offline
+  /// build, and never ship the api secret together with it.
+  static const enabled = bool.fromEnvironment('GA4_ENABLED', defaultValue: false);
 
   static const measurementId = String.fromEnvironment('GA4_MEASUREMENT_ID');
   static const apiSecret = String.fromEnvironment('GA4_API_SECRET');
 
-  static bool get isConfigured => measurementId.isNotEmpty && apiSecret.isNotEmpty;
+  static bool get isConfigured =>
+      enabled && measurementId.isNotEmpty && apiSecret.isNotEmpty;
 }
 
 /// Sends only anonymous application events. Its preference and fallback
@@ -36,13 +43,13 @@ class Analytics {
   /// Returns a newly generated fallback ID for the caller to persist, if any.
   Future<String?> init({String fallbackClientId = ''}) async {
     if (_initialized || !AnalyticsConfig.isConfigured) return null;
-    final deviceId = await _getDeviceId();
     String? generatedClientId;
-    if (deviceId != null && deviceId.isNotEmpty) {
-      _clientId = deviceId;
-    } else if (fallbackClientId.isNotEmpty) {
+    if (fallbackClientId.isNotEmpty) {
       _clientId = fallbackClientId;
     } else {
+      // A random per-install identifier. Hardware or OS level identifiers are
+      // never read, so the reported client id cannot be linked back to the
+      // device and does not survive a reinstall.
       _clientId = const Uuid().v4();
       generatedClientId = _clientId;
     }
@@ -81,30 +88,6 @@ class Analytics {
     } catch (error) {
       logger.w('GA4Analytics: failed to send event "$name": $error');
     }
-  }
-
-  Future<String?> _getDeviceId() async {
-    if (kIsWeb) return null;
-
-    String? deviceId;
-    try {
-      final info = DeviceInfoPlugin();
-      if (Platform.isAndroid) {
-        deviceId = await const AndroidId().getId();
-      } else if (Platform.isIOS) {
-        deviceId = (await info.iosInfo).identifierForVendor;
-      } else if (Platform.isMacOS) {
-        deviceId = (await info.macOsInfo).systemGUID;
-      } else if (Platform.isWindows) {
-        deviceId = (await info.windowsInfo).deviceId;
-      } else if (Platform.isLinux) {
-        deviceId = (await info.linuxInfo).machineId;
-      }
-    } catch (error) {
-      logger.w('GA4Analytics: failed to read device id: $error');
-    }
-
-    return deviceId;
   }
 
   String _platformName() {

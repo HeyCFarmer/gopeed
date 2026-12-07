@@ -202,7 +202,7 @@ ExtraConfig _$ExtraConfigFromJson(Map<String, dynamic> json) => ExtraConfig(
   bookmarks: (json['bookmarks'] as Map<String, dynamic>?)?.map((k, e) => MapEntry(k, e as String)) ?? const {},
   createHistory: (json['createHistory'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],
   runAsMenubarApp: json['runAsMenubarApp'] as bool? ?? false,
-  analyticsEnabled: json['analyticsEnabled'] as bool? ?? true,
+  analyticsEnabled: json['analyticsEnabled'] as bool? ?? false,
   deviceId: json['deviceId'] as String? ?? '',
 );
 
