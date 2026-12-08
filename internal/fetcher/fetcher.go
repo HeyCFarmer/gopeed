@@ -154,6 +154,12 @@ type StatefulFetcherManager interface {
 	SetStateStore(store ProtocolStateStore)
 }
 
+// PeerAddress is one peer address reported by a tracker.
+type PeerAddress struct {
+	IP   string `json:"ip"`
+	Port int    `json:"port"`
+}
+
 // TrackerHealth is the result of asking one tracker about an info hash.
 type TrackerHealth struct {
 	URL        string `json:"url"`
@@ -165,6 +171,9 @@ type TrackerHealth struct {
 	Error      string `json:"error,omitempty"`
 	Skipped    bool   `json:"skipped,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	// PeerAddresses are the peers this tracker reported. They are not part
+	// of the JSON payload, the caller aggregates them.
+	PeerAddresses []PeerAddress `json:"-"`
 }
 
 // TrackerHealthChecker is an optional extension for protocols that can ask

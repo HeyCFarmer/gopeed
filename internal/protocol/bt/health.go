@@ -46,18 +46,31 @@ func (fm *FetcherManager) ProbeTrackers(ctx context.Context, rawConfig json.RawM
 	results := make([]fetcher.TrackerHealth, 0, len(probes))
 	for _, probe := range probes {
 		results = append(results, fetcher.TrackerHealth{
-			URL:        probe.URL,
-			OK:         probe.OK,
-			LatencyMs:  probe.LatencyMs,
-			Complete:   probe.Complete,
-			Incomplete: probe.Incomplete,
-			Peers:      probe.Peers,
-			Error:      probe.Error,
-			Skipped:    probe.Skipped,
-			Reason:     probe.Reason,
+			URL:           probe.URL,
+			OK:            probe.OK,
+			LatencyMs:     probe.LatencyMs,
+			Complete:      probe.Complete,
+			Incomplete:    probe.Incomplete,
+			Peers:         probe.Peers,
+			Error:         probe.Error,
+			Skipped:       probe.Skipped,
+			Reason:        probe.Reason,
+			PeerAddresses: peerAddresses(probe.PeerAddresses),
 		})
 	}
 	return results, nil
+}
+
+// peerAddresses converts the probe addresses into the shared type.
+func peerAddresses(addresses []PeerAddress) []fetcher.PeerAddress {
+	if len(addresses) == 0 {
+		return nil
+	}
+	converted := make([]fetcher.PeerAddress, 0, len(addresses))
+	for _, address := range addresses {
+		converted = append(converted, fetcher.PeerAddress{IP: address.IP, Port: address.Port})
+	}
+	return converted
 }
 
 // HealthyTrackers filters a probe result down to the trackers that answered.

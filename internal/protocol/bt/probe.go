@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -280,6 +281,18 @@ func probeTracker(ctx context.Context, tracker string, infoHash []byte, timeout 
 	result.Complete = bencodeInt(reply["complete"])
 	result.Incomplete = bencodeInt(reply["incomplete"])
 	result.PeerAddresses = decodePeers(reply["peers"])
+	// Some trackers keep the IPv6 peers in their own field.
+	if raw6, ok := reply["peers6"].([]byte); ok {
+		result.PeerAddresses = append(result.PeerAddresses, decodeCompactPeers6(raw6)...)
+	}
+	// Drop the placeholder addresses some trackers report.
+	routable := result.PeerAddresses[:0]
+	for _, peer := range result.PeerAddresses {
+		if isRoutablePeer(peer) {
+			routable = append(routable, peer)
+		}
+	}
+	result.PeerAddresses = routable
 	result.Peers = len(result.PeerAddresses)
 	return result
 }
@@ -306,16 +319,14 @@ func announceURL(tracker string, infoHash []byte) (string, error) {
 
 // decodePeers reads the peers of an announce response, both the compact form
 // and the dictionary form.
+//
+// The compact form is a list of six byte entries: four address bytes and two
+// port bytes. Some trackers put IPv6 entries into the same field, so the
+// length decides how the bytes are grouped.
 func decodePeers(value any) []PeerAddress {
 	switch typed := value.(type) {
 	case []byte:
-		peers := make([]PeerAddress, 0, len(typed)/6)
-		for offset := 0; offset+6 <= len(typed); offset += 6 {
-			ip := fmt.Sprintf("%d.%d.%d.%d", typed[offset], typed[offset+1], typed[offset+2], typed[offset+3])
-			port := int(typed[offset+4])<<8 | int(typed[offset+5])
-			peers = append(peers, PeerAddress{IP: ip, Port: port})
-		}
-		return peers
+		return decodeCompactPeers(typed)
 	case []any:
 		peers := make([]PeerAddress, 0, len(typed))
 		for _, entry := range typed {
@@ -333,6 +344,101 @@ func decodePeers(value any) []PeerAddress {
 	default:
 		return nil
 	}
+}
+
+// decodeCompactPeers groups the raw bytes into peer entries.
+//
+// Six bytes are an IPv4 address, eighteen bytes are an IPv6 address. A length
+// that fits both is ambiguous, so the bytes are inspected: an IPv6 entry
+// starts with ten zero bytes when it is an IPv4 mapped address.
+func decodeCompactPeers(raw []byte) []PeerAddress {
+	if len(raw) == 0 {
+		return nil
+	}
+	size := 6
+	if len(raw)%6 != 0 && len(raw)%18 == 0 {
+		size = 18
+	} else if len(raw)%18 == 0 && looksLikeIPv6(raw) {
+		size = 18
+	}
+	peers := make([]PeerAddress, 0, len(raw)/size)
+	for offset := 0; offset+size <= len(raw); offset += size {
+		entry := raw[offset : offset+size]
+		if size == 18 {
+			peers = append(peers, PeerAddress{IP: formatIPv6(entry[:16]), Port: int(entry[16])<<8 | int(entry[17])})
+			continue
+		}
+		ip := fmt.Sprintf("%d.%d.%d.%d", entry[0], entry[1], entry[2], entry[3])
+		peers = append(peers, PeerAddress{IP: ip, Port: int(entry[4])<<8 | int(entry[5])})
+	}
+	return peers
+}
+
+// decodeCompactPeers6 groups the raw bytes into IPv6 peer entries. Every
+// entry is eighteen bytes: sixteen address bytes and two port bytes.
+func decodeCompactPeers6(raw []byte) []PeerAddress {
+	if len(raw) < 18 {
+		return nil
+	}
+	peers := make([]PeerAddress, 0, len(raw)/18)
+	for offset := 0; offset+18 <= len(raw); offset += 18 {
+		entry := raw[offset : offset+18]
+		peers = append(peers, PeerAddress{
+			IP:   formatIPv6(entry[:16]),
+			Port: int(entry[16])<<8 | int(entry[17]),
+		})
+	}
+	return peers
+}
+
+// looksLikeIPv6 reports whether the raw bytes are a list of IPv4 mapped IPv6
+// entries.
+func looksLikeIPv6(raw []byte) bool {
+	if len(raw) < 18 {
+		return false
+	}
+	for _, b := range raw[:10] {
+		if b != 0 {
+			return false
+		}
+	}
+	return raw[10] == 0xff && raw[11] == 0xff
+}
+
+// formatIPv6 renders the sixteen address bytes of an IPv6 peer. An IPv4
+// mapped address is rendered as its IPv4 form so the same peer is not
+// counted twice.
+func formatIPv6(raw []byte) string {
+	if len(raw) == 16 {
+		mapped := true
+		for _, b := range raw[:10] {
+			if b != 0 {
+				mapped = false
+				break
+			}
+		}
+		if mapped && raw[10] == 0xff && raw[11] == 0xff {
+			return fmt.Sprintf("%d.%d.%d.%d", raw[12], raw[13], raw[14], raw[15])
+		}
+	}
+	groups := make([]string, 0, 8)
+	for i := 0; i+2 <= len(raw); i += 2 {
+		groups = append(groups, fmt.Sprintf("%x", int(raw[i])<<8|int(raw[i+1])))
+	}
+	return strings.Join(groups, ":")
+}
+
+// isRoutablePeer rejects the placeholder addresses some trackers return.
+func isRoutablePeer(peer PeerAddress) bool {
+	if peer.IP == "" || peer.Port <= 0 || peer.Port > 65535 {
+		return false
+	}
+	if ip := net.ParseIP(peer.IP); ip != nil {
+		if ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() || ip.Equal(net.IPv4bcast) {
+			return false
+		}
+	}
+	return true
 }
 
 func bencodeInt(value any) int {

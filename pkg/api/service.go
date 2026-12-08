@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -363,6 +364,8 @@ func (s *Service) checkTrackerHealth(ctx *Context) *Response {
 		HealthyTrackers: make([]string, 0, len(results)),
 		Peers:          []restmodel.TrackerPeerInfo{},
 	}
+	peerIndex := make(map[string]*restmodel.TrackerPeerInfo)
+	var peerOrder []*restmodel.TrackerPeerInfo
 	for _, result := range results {
 		response.Trackers = append(response.Trackers, restmodel.TrackerHealthEntry{
 			URL:        result.URL,
@@ -391,7 +394,29 @@ func (s *Service) checkTrackerHealth(ctx *Context) *Response {
 		if result.Incomplete > response.BestIncomplete {
 			response.BestIncomplete = result.Incomplete
 		}
+		// A peer can be known by several trackers. Merge them so the caller
+		// sees how wide the swarm actually is.
+		for _, peer := range result.PeerAddresses {
+			key := fmt.Sprintf("%s:%d", peer.IP, peer.Port)
+			entry, ok := peerIndex[key]
+			if !ok {
+				entry = &restmodel.TrackerPeerInfo{IP: peer.IP, Port: peer.Port}
+				peerIndex[key] = entry
+				peerOrder = append(peerOrder, entry)
+			}
+			if !slices.Contains(entry.Trackers, result.URL) {
+				entry.Trackers = append(entry.Trackers, result.URL)
+				entry.TrackerNum = len(entry.Trackers)
+			}
+		}
 	}
+	// The list is built after the merge so the entries carry the final
+	// tracker count.
+	response.Peers = make([]restmodel.TrackerPeerInfo, 0, len(peerOrder))
+	for _, entry := range peerOrder {
+		response.Peers = append(response.Peers, *entry)
+	}
+	response.UniquePeers = len(response.Peers)
 	return newOKResponse(response)
 }
 
