@@ -727,5 +727,18 @@
     }
   },
   "runInBackground": "Background",
-  "downloadBackgroundHint": "Closing this window keeps the download running."
+  "downloadBackgroundHint": "Closing this window keeps the download running.",
+  "trackerHealthCheck": "Check tracker health",
+  "trackerHealthCheckHint": "Asks every tracker whether it answers. The check uses a dummy torrent hash, so the trackers do not learn what is being downloaded.",
+  "trackerHealthChecking": "Checking trackers...",
+  "trackerHealthResult": "{alive} of {total} trackers answered",
+  "trackerHealthNone": "No tracker answered. The tracker list is probably unreachable from this network.",
+  "applyHealthyTrackers": "Keep only the working trackers",
+  "dhtBootstrapNodes": "DHT bootstrap nodes",
+  "dhtBootstrapNodesHint": "Replace the built-in DHT bootstrap nodes. One \"host:port\" per line.",
+  "metadataProviders": "Metadata providers",
+  "metadataProvidersHint": "URLs that serve the torrent metadata for a magnet link. The metadata is always verified against the info hash.",
+  "swarmDistribution": "Check swarm distribution",
+  "swarmSummary": "{peers} unique peers, {alive} of {total} trackers answered",
+  "swarmCounts": "{complete} seed / {incomplete} leech"
 }

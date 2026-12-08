@@ -153,6 +153,8 @@ BtConfig _$BtConfigFromJson(Map<String, dynamic> json) => BtConfig(
   seedTime: (json['seedTime'] as num?)?.toInt() ?? 0,
   disableDht: json['disableDht'] as bool? ?? false,
   disablePex: json['disablePex'] as bool? ?? false,
+  dhtBootstrapNodes: (json['dhtBootstrapNodes'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],
+  metadataProviders: (json['metadataProviders'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],
 )..state = BtState.fromJson(json['state'] as Map<String, dynamic>?);
 
 Map<String, dynamic> _$BtConfigToJson(BtConfig instance) => <String, dynamic>{
@@ -166,6 +168,8 @@ Map<String, dynamic> _$BtConfigToJson(BtConfig instance) => <String, dynamic>{
   'seedTime': instance.seedTime,
   'disableDht': instance.disableDht,
   'disablePex': instance.disablePex,
+  'dhtBootstrapNodes': instance.dhtBootstrapNodes,
+  'metadataProviders': instance.metadataProviders,
 };
 
 Ed2kConfig _$Ed2kConfigFromJson(Map<String, dynamic> json) => Ed2kConfig(

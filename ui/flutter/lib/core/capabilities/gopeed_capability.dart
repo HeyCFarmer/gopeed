@@ -15,6 +15,13 @@ import 'capability_rpc.dart';
 abstract final class GopeedMethods {
   static const triggerProtocolJob = RpcMethod<Map<String, dynamic>, RpcUnit>('gopeed.protocol.job.trigger');
   static const getMirrorCandidates = RpcMethod<Map<String, dynamic>, List<String>>('gopeed.mirrors.candidates');
+
+  /// Asks the trackers of a protocol about a torrent.
+  ///
+  /// Without an info hash the backend runs a health check and probes with a
+  /// dummy hash, so the trackers learn nothing about what the user is
+  /// downloading.
+  static const checkTrackerHealth = RpcMethod<Map<String, dynamic>, Map<String, dynamic>>('gopeed.trackers.health');
   static const resolve = RpcMethod<ResolveTask, ResolveResult>('gopeed.resolve');
   static const releaseResolve = RpcMethod<String, RpcUnit>('gopeed.releaseResolve');
   static const createTask = RpcMethod<CreateTask, String>('gopeed.task.create');
@@ -50,6 +57,13 @@ class GopeedService {
       _invoker.invoke(GopeedMethods.triggerProtocolJob, {'protocol': protocol, 'name': name});
   Future<List<String>> getMirrorCandidates(String provider, String url) =>
       _invoker.invoke(GopeedMethods.getMirrorCandidates, {'provider': provider, 'url': url});
+
+  Future<Map<String, dynamic>> checkTrackerHealth(String protocol, {String? infoHash, String? taskId}) =>
+      _invoker.invoke(GopeedMethods.checkTrackerHealth, {
+        'protocol': protocol,
+        if (infoHash != null) 'infoHash': infoHash,
+        if (taskId != null) 'taskId': taskId,
+      });
   Future<ResolveResult> resolve(ResolveTask request) => _invoker.invoke(GopeedMethods.resolve, request);
   Future<void> releaseResolve(String id) async => _invoker.invoke(GopeedMethods.releaseResolve, id);
 

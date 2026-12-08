@@ -16,6 +16,7 @@ import '../../task_record_localizations.dart';
 import '../task_progress_bar.dart';
 import 'peer_table.dart';
 import 'piece_map.dart';
+import 'tracker_swarm_panel.dart';
 
 class TaskStatisticsTab extends ConsumerWidget {
   const TaskStatisticsTab({super.key, required this.task, required this.mobile, this.inline = false});
@@ -282,6 +283,10 @@ class _BtStatistics extends StatelessWidget {
         _SectionTitle('${context.l10n.peers}  ${context.l10n.connectedPeers(stats.activePeers)}'),
         const SizedBox(height: 12),
         PeerTable(protocol: PeerTableProtocol.bt, peers: stats.peers),
+        const _SectionDivider(),
+        _SectionTitle(context.l10n.swarmDistribution),
+        const SizedBox(height: 12),
+        TrackerSwarmPanel(taskId: task.id),
       ],
     );
   }

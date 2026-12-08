@@ -237,3 +237,20 @@ Future<List<String>> getMirrorCandidates(String provider, String url) => _parse(
   () => _request('api/v1/mirrors/${Uri.encodeComponent(provider)}/candidates', method: 'POST', data: {'url': url}),
   (json) => List<String>.from(json['urls'] as List),
 );
+
+/// Asks the trackers of a protocol about a torrent.
+///
+/// When [infoHash] and [taskId] are both empty the backend runs a health
+/// check. It then probes with a dummy hash, so the trackers learn nothing
+/// about what the user is downloading.
+Future<Map<String, dynamic>> checkTrackerHealth(String protocol, {String? infoHash, String? taskId}) => _parse(
+  () => _request(
+    'api/v1/protocols/${Uri.encodeComponent(protocol)}/trackers/health',
+    method: 'POST',
+    data: {
+      if (infoHash != null && infoHash.isNotEmpty) 'infoHash': infoHash,
+      if (taskId != null && taskId.isNotEmpty) 'taskId': taskId,
+    },
+  ),
+  (json) => Map<String, dynamic>.from(json as Map),
+);

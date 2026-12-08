@@ -15,6 +15,7 @@ import '../../../../app/application/app_platform_controller.dart';
 import '../../../../app/application/app_runtime_controller.dart';
 import '../../../../app/application/location_keep_alive.dart';
 import '../../../../app/application/continued_processing.dart';
+import '../../../../core/capabilities/app_capabilities.dart';
 import '../../../../core/common/start_config.dart';
 import '../../../../core/network/gopeed/gopeed_transport.dart';
 import '../../../../core/utils/breakpoints.dart';
@@ -25,6 +26,7 @@ import '../../../../shared/widgets/app_choice_segmented_control.dart';
 import '../../../../shared/widgets/app_loading_button.dart';
 import '../../../../shared/widgets/app_number_input.dart';
 import '../../../../shared/widgets/app_path_picker_field.dart';
+import '../../../../shared/widgets/app_primary_button.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_tooltip.dart';
 import '../../../../shared/widgets/app_toast.dart';
@@ -84,6 +86,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _proxyUserController = TextEditingController();
   final _proxyPasswordController = TextEditingController();
   final _customTrackersController = TextEditingController();
+  final _dhtBootstrapNodesController = TextEditingController();
+  final _metadataProvidersController = TextEditingController();
   final _apiHostController = TextEditingController();
   final _apiPortController = TextEditingController();
   final _apiTokenController = TextEditingController();
@@ -96,6 +100,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Timer? _textSaveTimer;
   bool _syncingControllers = false;
   bool _syncingStartControllers = false;
+  bool _checkingTrackers = false;
   _ApiServerAction? _apiServerAction;
 
   List<TextEditingController> get _textControllers => [
@@ -120,6 +125,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _proxyUserController,
     _proxyPasswordController,
     _customTrackersController,
+    _dhtBootstrapNodesController,
+    _metadataProvidersController,
   ];
 
   List<TextEditingController> get _startTextControllers => [
@@ -721,6 +728,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     subtitle: context.l10n.onePerLine,
                     child: _TextSettingControl(controller: _customTrackersController, minLines: 7),
                   ),
+                  SettingsItem(
+                    title: context.l10n.trackerHealthCheck,
+                    subtitle: context.l10n.trackerHealthCheckHint,
+                    child: shad.SecondaryButton(
+                      onPressed: _checkingTrackers ? null : () => _checkTrackerHealth(),
+                      child: Text(_checkingTrackers ? context.l10n.trackerHealthChecking : context.l10n.trackerHealthCheck),
+                    ),
+                  ),
+                  SettingsItem(
+                    title: context.l10n.dhtBootstrapNodes,
+                    subtitle: context.l10n.dhtBootstrapNodesHint,
+                    child: _TextSettingControl(controller: _dhtBootstrapNodesController, minLines: 3),
+                  ),
+                  SettingsItem(
+                    title: context.l10n.metadataProviders,
+                    subtitle: context.l10n.metadataProvidersHint,
+                    child: _TextSettingControl(controller: _metadataProvidersController, minLines: 3),
+                  ),
                 ],
               ),
             ),
@@ -1091,6 +1116,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _proxyUserController.text = _config!.proxy.usr;
     _proxyPasswordController.text = _config!.proxy.pwd;
     _customTrackersController.text = _config!.protocolConfig.bt.customTrackers.join('\n');
+    _dhtBootstrapNodesController.text = _config!.protocolConfig.bt.dhtBootstrapNodes.join('\n');
+    _metadataProvidersController.text = _config!.protocolConfig.bt.metadataProviders.join('\n');
     _syncingControllers = false;
   }
 
@@ -1240,6 +1267,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     config.proxy.usr = _proxyUserController.text.trim();
     config.proxy.pwd = _proxyPasswordController.text;
     config.protocolConfig.bt.customTrackers = _lines(_customTrackersController.text);
+    config.protocolConfig.bt.dhtBootstrapNodes = _lines(_dhtBootstrapNodesController.text);
+    config.protocolConfig.bt.metadataProviders = _lines(_metadataProvidersController.text);
   }
 
   Future<bool> _saveConfig() async {
@@ -1592,6 +1621,107 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (index < 0 || index >= config.script.paths.length) return;
       config.script.paths = List<String>.from(config.script.paths)..removeAt(index);
     });
+  }
+
+  /// Runs a tracker health check.
+  ///
+  /// The check is executed without an info hash. The backend then probes the
+  /// trackers with a dummy hash, so the trackers learn that somebody checked
+  /// their health but not which torrent is being looked for.
+  Future<void> _checkTrackerHealth() async {
+    if (_checkingTrackers) return;
+    setState(() => _checkingTrackers = true);
+    try {
+      final result = await ref.read(gopeedServiceProvider).checkTrackerHealth('bt');
+      if (!mounted) return;
+      final trackers = (result['trackers'] as List).cast<Map<String, dynamic>>();
+      final alive = (result['aliveTrackers'] as num?)?.toInt() ?? 0;
+      final total = (result['probedTrackers'] as num?)?.toInt() ?? trackers.length;
+      final healthy = (result['healthyTrackers'] as List?)?.cast<String>() ?? const <String>[];
+      await _showTrackerHealthResult(trackers, alive, total, healthy);
+    } catch (error) {
+      if (mounted) _toast(error.toString());
+    } finally {
+      if (mounted) setState(() => _checkingTrackers = false);
+    }
+  }
+
+  Future<void> _showTrackerHealthResult(
+    List<Map<String, dynamic>> trackers,
+    int alive,
+    int total,
+    List<String> healthy,
+  ) async {
+    final l10n = context.l10n;
+    final summary = alive > 0
+        ? l10n.trackerHealthResult(alive.toString(), total.toString())
+        : l10n.trackerHealthNone;
+    shad.DialogOverlayHandler().show<void>(
+      context: context,
+      alignment: Alignment.center,
+      builder: (dialogContext) => shad.AlertDialog(
+        key: const ValueKey('tracker-health-dialog'),
+        title: Text(dialogContext.l10n.trackerHealthCheck),
+        content: SizedBox(
+          width: (MediaQuery.sizeOf(dialogContext).width - 64).clamp(260.0, 460.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(summary),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: trackers.length,
+                  itemBuilder: (context, index) {
+                    final tracker = trackers[index];
+                    final ok = tracker['ok'] == true;
+                    final url = '${tracker['url'] ?? ''}';
+                    final latency = (tracker['latencyMs'] as num?)?.toInt() ?? 0;
+                    final detail = ok ? '${latency} ms' : '${tracker['error'] ?? tracker['reason'] ?? ''}';
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(ok ? Icons.check_circle_outline : Icons.error_outline, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          shad.SecondaryButton(
+            onPressed: () => shad.closeOverlay(dialogContext),
+            child: Text(dialogContext.l10n.cancel),
+          ),
+          if (healthy.isNotEmpty && healthy.length < trackers.length)
+            AppPrimaryButton(
+              onPressed: () {
+                _customTrackersController.text = healthy.join('\n');
+                shad.closeOverlay(dialogContext);
+                _toast(dialogContext.l10n.applyHealthyTrackers);
+              },
+              child: Text(dialogContext.l10n.applyHealthyTrackers),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _updateTrackers() async {

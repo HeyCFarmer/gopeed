@@ -97,6 +97,14 @@ void _bindGopeed(CapabilityRegistry registry, _ConfigStore configStore) {
       GopeedMethods.getMirrorCandidates,
       (p) => api.getMirrorCandidates(p['provider'] as String, p['url'] as String),
     )
+    ..bind(
+      GopeedMethods.checkTrackerHealth,
+      (p) => api.checkTrackerHealth(
+        p['protocol'] as String,
+        infoHash: p['infoHash'] as String?,
+        taskId: p['taskId'] as String?,
+      ),
+    )
     ..bind(GopeedMethods.resolve, api.resolve)
     ..bind(GopeedMethods.releaseResolve, (id) async {
       await api.releaseResolve(id);

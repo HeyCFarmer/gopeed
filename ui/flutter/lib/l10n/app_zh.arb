@@ -490,5 +490,18 @@
   "actions": "操作",
   "taskGroupDeleteImpact": "将影响 {taskCount} 个下载任务和 {fileCount} 个文件。",
   "runInBackground": "后台运行",
-  "downloadBackgroundHint": "关闭此窗口不会中断下载任务。"
+  "downloadBackgroundHint": "关闭此窗口不会中断下载任务。",
+  "trackerHealthCheck": "检查 tracker 可用性",
+  "trackerHealthCheckHint": "逐个询问 tracker 是否可用。检查使用随机的种子哈希，tracker 不会知道你实际在下载什么。",
+  "trackerHealthChecking": "正在检查 tracker...",
+  "trackerHealthResult": "{total} 个 tracker 中有 {alive} 个可用",
+  "trackerHealthNone": "没有任何 tracker 响应，tracker 列表在当前网络下可能不可达。",
+  "applyHealthyTrackers": "只保留可用的 tracker",
+  "dhtBootstrapNodes": "DHT 引导节点",
+  "dhtBootstrapNodesHint": "替换内置的 DHT 引导节点，每行一个 \"host:port\"。",
+  "metadataProviders": "元数据提供者",
+  "metadataProvidersHint": "为磁力链提供种子元数据的 URL。元数据始终会与 info hash 校验。",
+  "swarmDistribution": "查看 swarm 分布",
+  "swarmSummary": "{peers} 个不重复的 peer，{total} 个 tracker 中有 {alive} 个响应",
+  "swarmCounts": "{complete} 个做种 / {incomplete} 个下载"
 }

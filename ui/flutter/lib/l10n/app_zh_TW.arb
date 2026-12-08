@@ -490,5 +490,18 @@
   "actions": "操作",
   "taskGroupDeleteImpact": "將影響 {taskCount} 個下載任務和 {fileCount} 個檔案。",
   "runInBackground": "背景執行",
-  "downloadBackgroundHint": "關閉此視窗不會中斷下載任務。"
+  "downloadBackgroundHint": "關閉此視窗不會中斷下載任務。",
+  "trackerHealthCheck": "檢查 tracker 可用性",
+  "trackerHealthCheckHint": "逐個詢問 tracker 是否可用。檢查使用隨機的種子雜湊，tracker 不會知道你實際在下載什麼。",
+  "trackerHealthChecking": "正在檢查 tracker...",
+  "trackerHealthResult": "{total} 個 tracker 中有 {alive} 個可用",
+  "trackerHealthNone": "沒有任何 tracker 回應，tracker 列表在目前網路下可能不可達。",
+  "applyHealthyTrackers": "只保留可用的 tracker",
+  "dhtBootstrapNodes": "DHT 引導節點",
+  "dhtBootstrapNodesHint": "取代內建的 DHT 引導節點，每行一個 \"host:port\"。",
+  "metadataProviders": "中繼資料提供者",
+  "metadataProvidersHint": "為磁力鏈提供種子中繼資料的 URL。中繼資料一律會與 info hash 校驗。",
+  "swarmDistribution": "檢視 swarm 分佈",
+  "swarmSummary": "{peers} 個不重複的 peer，{total} 個 tracker 中有 {alive} 個回應",
+  "swarmCounts": "{complete} 個做種 / {incomplete} 個下載"
 }

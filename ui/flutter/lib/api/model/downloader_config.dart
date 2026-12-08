@@ -174,6 +174,15 @@ class BtConfig {
   bool disableDht;
   bool disablePex;
 
+  /// DHT bootstrap nodes as "host:port". When empty the built-in nodes are
+  /// used.
+  List<String> dhtBootstrapNodes;
+
+  /// URLs that serve the torrent metadata for an info hash. They are only
+  /// consulted for a magnet link that cannot be resolved on its own, and the
+  /// metadata is always verified against the info hash.
+  List<String> metadataProviders;
+
   BtConfig({
     this.trackerSubscribeUrls = const [],
     this.autoUpdateTrackers = true,
@@ -184,6 +193,8 @@ class BtConfig {
     this.seedTime = 0,
     this.disableDht = false,
     this.disablePex = false,
+    this.dhtBootstrapNodes = const [],
+    this.metadataProviders = const [],
   });
 
   factory BtConfig.fromJson(Map<String, dynamic> json) => _$BtConfigFromJson(json);
