@@ -503,5 +503,7 @@
   "metadataProvidersHint": "為磁力鏈提供種子中繼資料的 URL。中繼資料一律會與 info hash 校驗。",
   "swarmDistribution": "檢視 swarm 分佈",
   "swarmSummary": "{peers} 個不重複的 peer，{total} 個 tracker 中有 {alive} 個回應",
-  "swarmCounts": "{complete} 個做種 / {incomplete} 個下載"
+  "swarmCounts": "{complete} 個做種 / {incomplete} 個下載",
+  "swarmPeerList": "Peer 位址",
+  "swarmKnownBy": "被 {count} 個 tracker 知道"
 }

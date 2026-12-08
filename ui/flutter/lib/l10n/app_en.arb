@@ -740,5 +740,7 @@
   "metadataProvidersHint": "URLs that serve the torrent metadata for a magnet link. The metadata is always verified against the info hash.",
   "swarmDistribution": "Check swarm distribution",
   "swarmSummary": "{peers} unique peers, {alive} of {total} trackers answered",
-  "swarmCounts": "{complete} seed / {incomplete} leech"
+  "swarmCounts": "{complete} seed / {incomplete} leech",
+  "swarmPeerList": "Peer addresses",
+  "swarmKnownBy": "known by {count} tracker(s)"
 }

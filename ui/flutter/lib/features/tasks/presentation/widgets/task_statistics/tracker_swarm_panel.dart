@@ -46,6 +46,7 @@ class _TrackerSwarmPanelState extends ConsumerState<TrackerSwarmPanel> {
     final l10n = context.l10n;
     final result = _result;
     final trackers = (result?['trackers'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
+    final peers = (result?['peers'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,6 +95,23 @@ class _TrackerSwarmPanelState extends ConsumerState<TrackerSwarmPanel> {
                         style: TextStyle(color: AppPalette.of(context).textSecondary, fontSize: 12),
                       ),
                   ],
+                ),
+              ),
+          ],
+          if (peers.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.swarmPeerList,
+              style: TextStyle(color: AppPalette.of(context).textSecondary, fontSize: 12),
+            ),
+            const SizedBox(height: 4),
+            for (final peer in peers)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 1),
+                child: Text(
+                  '${peer['ip'] ?? ''}:${peer['port'] ?? ''}  '
+                  '${l10n.swarmKnownBy('${(peer['trackerNum'] as num?)?.toInt() ?? 0}')}',
+                  style: TextStyle(color: AppPalette.of(context).textSecondary, fontSize: 12),
                 ),
               ),
           ],

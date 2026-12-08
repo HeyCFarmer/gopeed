@@ -503,5 +503,7 @@
   "metadataProvidersHint": "为磁力链提供种子元数据的 URL。元数据始终会与 info hash 校验。",
   "swarmDistribution": "查看 swarm 分布",
   "swarmSummary": "{peers} 个不重复的 peer，{total} 个 tracker 中有 {alive} 个响应",
-  "swarmCounts": "{complete} 个做种 / {incomplete} 个下载"
+  "swarmCounts": "{complete} 个做种 / {incomplete} 个下载",
+  "swarmPeerList": "Peer 地址",
+  "swarmKnownBy": "被 {count} 个 tracker 知道"
 }
