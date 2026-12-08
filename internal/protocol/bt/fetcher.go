@@ -22,6 +22,7 @@ import (
 	"github.com/GopeedLab/gopeed/pkg/protocol/bt"
 	"github.com/GopeedLab/gopeed/pkg/util"
 	"github.com/RoaringBitmap/roaring/v2"
+	"github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
@@ -83,6 +84,18 @@ func (f *Fetcher) initClient() (err error) {
 	cfg.NoDHT = f.config.DisableDHT
 	cfg.DisablePEX = f.config.DisablePEX
 	cfg.HTTPProxy = f.ctl.GetProxy(f.meta.Req.Proxy)
+	// A custom bootstrap node set replaces the built in one. The nodes are
+	// validated when the configuration is saved, so an unusable entry cannot
+	// reach the client.
+	if len(f.config.DhtBootstrapNodes) > 0 {
+		if addrs, err := ParseDhtBootstrapNodes(context.Background(), f.config.DhtBootstrapNodes); err == nil && len(addrs) > 0 {
+			cfg.DhtStartingNodes = func(string) dht.StartingNodesGetter {
+				return func() ([]dht.Addr, error) { return addrs, nil }
+			}
+		} else if f.ctl != nil && f.ctl.Logger != nil {
+			f.ctl.Logger.Warn().Err(err).Msg("invalid DHT bootstrap nodes, using the defaults")
+		}
+	}
 	dnsResolver := &DnsCacheResolver{RefreshTimeout: 5 * time.Minute}
 	cfg.TrackerDialContext = dnsResolver.DialContext
 	client, err = torrent.NewClient(cfg)
@@ -814,6 +827,18 @@ func (f *Fetcher) addTorrent(req *base.Request) (err error) {
 		spec, err = torrent.TorrentSpecFromMagnetUri(req.URL)
 		if err != nil {
 			return
+		}
+		// A magnet link carries no metadata. Normally the client waits for
+		// a peer to send it, which fails when the swarm is empty. A metadata
+		// provider serves the metadata over HTTP instead, and the document
+		// is only used after its hash was verified.
+		providers := append(MagnetMetadataProviders(req.URL), f.config.MetadataProviders...)
+		if len(providers) > 0 {
+			if meta, _, metaErr := FetchMetadataFromProviders(f.torrentDropCtx, providers, spec.InfoHash); metaErr == nil {
+				if metaSpec, metaErr := torrent.TorrentSpecFromMetaInfoErr(meta); metaErr == nil {
+					spec = metaSpec
+				}
+			}
 		}
 	} else {
 		var reader io.Reader

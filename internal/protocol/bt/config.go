@@ -34,4 +34,11 @@ type config struct {
 	// they are read when the shared client is built.
 	DisableDHT bool `json:"disableDht"`
 	DisablePEX bool `json:"disablePex"`
+	// DhtBootstrapNodes replaces the built in DHT bootstrap nodes. An empty
+	// list keeps the defaults. Every entry is a "host:port" pair.
+	DhtBootstrapNodes []string `json:"dhtBootstrapNodes"`
+	// MetadataProviders are URLs that serve the torrent metadata for an info
+	// hash. They are only used when a magnet link cannot be resolved on its
+	// own, and the metadata is always verified against the info hash.
+	MetadataProviders []string `json:"metadataProviders"`
 }

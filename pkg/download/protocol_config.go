@@ -1,6 +1,7 @@
 package download
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,32 @@ func (d *Downloader) protocolManager(name string) (fetcher.FetcherManager, error
 	}
 	return nil, fmt.Errorf("%w: %s", ErrUnSupportedProtocol, name)
 }
+// CheckTrackerHealth asks the trackers of a protocol about a torrent.
+//
+// An empty info hash runs a health check. The protocol then probes with a
+// dummy hash, so the trackers learn nothing about what the user is
+// downloading. A real info hash is only used for a task that already exists,
+// and the result is read only.
+func (d *Downloader) CheckTrackerHealth(ctx context.Context, protocol string, infoHash string) ([]fetcher.TrackerHealth, error) {
+	fm, err := d.protocolManager(protocol)
+	if err != nil {
+		return nil, err
+	}
+	checker, ok := fm.(fetcher.TrackerHealthChecker)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnSupportedProtocol, protocol)
+	}
+	value, err := d.readProtocolConfig(protocol)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	return checker.ProbeTrackers(ctx, raw, infoHash)
+}
+
 func jsonObject(v any) (map[string]json.RawMessage, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {

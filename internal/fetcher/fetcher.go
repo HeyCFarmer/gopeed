@@ -1,6 +1,8 @@
 package fetcher
 
 import (
+	"context"
+	"encoding/json"
 	"path"
 	"strings"
 
@@ -150,6 +152,35 @@ type FetcherManager interface {
 // shared client state outside individual task fetchers.
 type StatefulFetcherManager interface {
 	SetStateStore(store ProtocolStateStore)
+}
+
+// TrackerHealth is the result of asking one tracker about an info hash.
+type TrackerHealth struct {
+	URL        string `json:"url"`
+	OK         bool   `json:"ok"`
+	LatencyMs  int64  `json:"latencyMs"`
+	Complete   int    `json:"complete"`
+	Incomplete int    `json:"incomplete"`
+	Peers      int    `json:"peers"`
+	Error      string `json:"error,omitempty"`
+	Skipped    bool   `json:"skipped,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+
+// TrackerHealthChecker is an optional extension for protocols that can ask
+// their own trackers about a torrent.
+//
+// A health check must probe with a dummy info hash so the trackers learn
+// nothing about what the user is downloading. A swarm check uses the real
+// hash of a task the user already started.
+//
+// The raw protocol configuration is handed over so the protocol can pick the
+// trackers it uses. This keeps the knowledge of the configuration layout
+// inside the protocol package.
+type TrackerHealthChecker interface {
+	// ProbeTrackers asks the trackers about the info hash. An empty info
+	// hash means a health check and must use a dummy hash.
+	ProbeTrackers(ctx context.Context, rawConfig json.RawMessage, infoHash string) ([]TrackerHealth, error)
 }
 
 // ProtocolStateStore persists shared protocol state for a fetcher manager.

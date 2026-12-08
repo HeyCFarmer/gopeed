@@ -88,6 +88,22 @@ func (fm *FetcherManager) NormalizeConfig(raw json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("invalid tracker URL: %s", tracker)
 		}
 	}
+	// The DHT bootstrap nodes are only checked for their shape here. The
+	// addresses are resolved and checked when the client is built, so a
+	// configuration save never depends on a DNS lookup.
+	if len(c.DhtBootstrapNodes) > DHTBootstrapLimit {
+		return nil, errors.New("too many DHT bootstrap nodes")
+	}
+	c.DhtBootstrapNodes = uniqueTrackers(c.DhtBootstrapNodes)
+	for _, node := range c.DhtBootstrapNodes {
+		if _, _, err := ParseHostPort(node); err != nil {
+			return nil, fmt.Errorf("invalid DHT bootstrap node: %s", node)
+		}
+	}
+	if err := validateMetadataProviders(c.MetadataProviders); err != nil {
+		return nil, err
+	}
+	c.MetadataProviders = uniqueTrackers(c.MetadataProviders)
 	if c.State.TrackerSources == nil {
 		c.State.TrackerSources = map[string][]string{}
 	}

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/GopeedLab/gopeed/pkg/base"
 	"github.com/GopeedLab/gopeed/pkg/download"
@@ -66,6 +67,7 @@ func NewService(downloader *download.Downloader) (*Service, error) {
 		newRoute(http.MethodGet, "/api/v1/tasks", service.getTasks),
 		newRoute(http.MethodGet, "/api/v1/tasks/{id}/stats", service.getStats),
 		newRoute(http.MethodPost, "/api/v1/protocols/{protocol}/jobs/{name}/trigger", service.triggerProtocolJob),
+		newRoute(http.MethodPost, "/api/v1/protocols/{protocol}/trackers/health", service.checkTrackerHealth),
 		newRoute(http.MethodPost, "/api/v1/mirrors/{provider}/candidates", service.mirrorCandidates),
 		newRoute(http.MethodGet, "/api/v1/config", service.getConfig),
 		newRoute(http.MethodPut, "/api/v1/config", service.putConfig),
@@ -317,8 +319,96 @@ func (s *Service) triggerProtocolJob(ctx *Context) *Response {
 	return newNilResponse()
 }
 
-func (s *Service) mirrorCandidates(ctx *Context) *Response {
-	var request restmodel.MirrorCandidatesReq
+// checkTrackerHealth asks the trackers of a protocol about a torrent.
+//
+// Without an info hash it runs a health check. The protocol probes with a
+// dummy hash in that case, so the trackers learn nothing about what the user
+// is downloading. With the info hash of an existing task it returns the read
+// only swarm view.
+func (s *Service) checkTrackerHealth(ctx *Context) *Response {
+	var request restmodel.TrackerHealthReq
+	if response := decodeRequest(ctx.Body, &request); response != nil {
+		return response
+	}
+	protocol := ctx.PathParam("protocol")
+	infoHash := strings.TrimSpace(request.InfoHash)
+	if infoHash == "" && request.TaskID != "" {
+		task := s.Downloader.GetTask(request.TaskID)
+		if task == nil {
+			return newStatusResponse(http.StatusNotFound, restmodel.NewErrorResult("task not found", restmodel.CodeTaskNotFound))
+		}
+		if task.Meta == nil || task.Meta.Req == nil {
+			return newStatusResponse(http.StatusBadRequest, restmodel.NewErrorResult("task has no request"))
+		}
+		hash, err := taskInfoHash(task)
+		if err != nil {
+			return newStatusResponse(http.StatusBadRequest, restmodel.NewErrorResult(err.Error()))
+		}
+		infoHash = hash
+	}
+
+	ctx2, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	results, err := s.Downloader.CheckTrackerHealth(ctx2, protocol, infoHash)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, download.ErrUnSupportedProtocol) {
+			status = http.StatusNotFound
+		}
+		return newStatusResponse(status, restmodel.NewErrorResult(err.Error()))
+	}
+
+	response := restmodel.TrackerHealthResp{
+		Trackers:       make([]restmodel.TrackerHealthEntry, 0, len(results)),
+		HealthyTrackers: make([]string, 0, len(results)),
+		Peers:          []restmodel.TrackerPeerInfo{},
+	}
+	for _, result := range results {
+		response.Trackers = append(response.Trackers, restmodel.TrackerHealthEntry{
+			URL:        result.URL,
+			OK:         result.OK,
+			LatencyMs:  result.LatencyMs,
+			Complete:   result.Complete,
+			Incomplete: result.Incomplete,
+			Peers:      result.Peers,
+			Error:      result.Error,
+			Skipped:    result.Skipped,
+			Reason:     result.Reason,
+		})
+		if result.OK {
+			response.AliveTrackers++
+			response.HealthyTrackers = append(response.HealthyTrackers, result.URL)
+		}
+	}
+	response.ProbedTrackers = len(results)
+	for _, result := range results {
+		if !result.OK {
+			continue
+		}
+		if result.Complete > response.BestComplete {
+			response.BestComplete = result.Complete
+		}
+		if result.Incomplete > response.BestIncomplete {
+			response.BestIncomplete = result.Incomplete
+		}
+	}
+	return newOKResponse(response)
+}
+
+// taskInfoHash returns the hex info hash of a task. It is empty for the
+// protocols that do not have one.
+func taskInfoHash(task *download.Task) (string, error) {
+	if task.Meta == nil || task.Meta.Res == nil {
+		return "", errors.New("task has no resource")
+	}
+	hash := strings.TrimSpace(task.Meta.Res.Hash)
+	if hash == "" {
+		return "", errors.New("task has no info hash")
+	}
+	return hash, nil
+}
+
+func (s *Service) mirrorCandidates(ctx *Context) *Response {	var request restmodel.MirrorCandidatesReq
 	if response := decodeRequest(ctx.Body, &request); response != nil {
 		return response
 	}
