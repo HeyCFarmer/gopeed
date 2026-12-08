@@ -98,6 +98,19 @@ void _bindGopeed(CapabilityRegistry registry, _ConfigStore configStore) {
       (p) => api.getMirrorCandidates(p['provider'] as String, p['url'] as String),
     )
     ..bind(
+      GopeedMethods.checkPeerReachability,
+      (p) => api.checkPeerReachability(p['protocol'] as String, p['taskId'] as String),
+    )
+    ..bind(
+      GopeedMethods.searchSources,
+      (p) => api.searchSources(
+        p['protocol'] as String,
+        p['taskId'] as String,
+        query: p['query'] as String?,
+        limit: p['limit'] as int?,
+      ),
+    )
+    ..bind(
       GopeedMethods.checkTrackerHealth,
       (p) => api.checkTrackerHealth(
         p['protocol'] as String,

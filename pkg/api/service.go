@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GopeedLab/gopeed/internal/fetcher"
 	"github.com/GopeedLab/gopeed/pkg/base"
 	"github.com/GopeedLab/gopeed/pkg/download"
 	restmodel "github.com/GopeedLab/gopeed/pkg/rest/model"
@@ -69,6 +70,8 @@ func NewService(downloader *download.Downloader) (*Service, error) {
 		newRoute(http.MethodGet, "/api/v1/tasks/{id}/stats", service.getStats),
 		newRoute(http.MethodPost, "/api/v1/protocols/{protocol}/jobs/{name}/trigger", service.triggerProtocolJob),
 		newRoute(http.MethodPost, "/api/v1/protocols/{protocol}/trackers/health", service.checkTrackerHealth),
+		newRoute(http.MethodPost, "/api/v1/protocols/{protocol}/peers/reachability", service.checkPeerReachability),
+		newRoute(http.MethodPost, "/api/v1/protocols/{protocol}/sources/search", service.searchSources),
 		newRoute(http.MethodPost, "/api/v1/mirrors/{provider}/candidates", service.mirrorCandidates),
 		newRoute(http.MethodGet, "/api/v1/config", service.getConfig),
 		newRoute(http.MethodPut, "/api/v1/config", service.putConfig),
@@ -431,6 +434,124 @@ func taskInfoHash(task *download.Task) (string, error) {
 		return "", errors.New("task has no info hash")
 	}
 	return hash, nil
+}
+
+// checkPeerReachability probes the peers of a task and reports which of them
+// accept a connection.
+//
+// This separates the two reasons a torrent can stall: the swarm is dead, or
+// the local network cannot reach it.
+func (s *Service) checkPeerReachability(ctx *Context) *Response {
+	var request restmodel.PeerReachabilityReq
+	if response := decodeRequest(ctx.Body, &request); response != nil {
+		return response
+	}
+	if request.TaskID == "" {
+		return newStatusResponse(http.StatusBadRequest, restmodel.NewErrorResult("taskId is required"))
+	}
+	task := s.Downloader.GetTask(request.TaskID)
+	if task == nil {
+		return newStatusResponse(http.StatusNotFound, restmodel.NewErrorResult("task not found", restmodel.CodeTaskNotFound))
+	}
+
+	// Collect the peer addresses of the swarm first. They come from the
+	// trackers, so they are the only addresses that may be probed.
+	ctx2, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	probes, err := s.Downloader.ProbeTaskPeers(ctx2, "bt", task.Meta.Res.Hash)
+	if err != nil {
+		return newStatusResponse(http.StatusBadRequest, restmodel.NewErrorResult(err.Error()))
+	}
+
+	entries := make([]restmodel.PeerReachabilityEntry, 0, len(probes))
+	for _, probe := range probes {
+		entry := restmodel.PeerReachabilityEntry{
+			IP:        probe.IP,
+			Port:      probe.Port,
+			Reachable: probe.Reachable,
+			LatencyMs: probe.LatencyMs,
+			Error:     probe.Error,
+		}
+		entries = append(entries, entry)
+	}
+	reachable := 0
+	for _, entry := range entries {
+		if entry.Reachable {
+			reachable++
+		}
+	}
+	return newOKResponse(restmodel.PeerReachabilityResp{
+		Peers:     entries,
+		Reachable: reachable,
+		Total:     len(entries),
+	})
+}
+
+// searchSources looks for alternative sources of a torrent.
+//
+// The search endpoints are configured by the user, so nothing is queried
+// unless the user set one up. The result is a list of candidates that the
+// user can inspect. Nothing is downloaded automatically: a different source
+// is not necessarily the same file.
+func (s *Service) searchSources(ctx *Context) *Response {
+	var request restmodel.SourceSearchReq
+	if response := decodeRequest(ctx.Body, &request); response != nil {
+		return response
+	}
+	if request.TaskID == "" {
+		return newStatusResponse(http.StatusBadRequest, restmodel.NewErrorResult("taskId is required"))
+	}
+	task := s.Downloader.GetTask(request.TaskID)
+	if task == nil {
+		return newStatusResponse(http.StatusNotFound, restmodel.NewErrorResult("task not found", restmodel.CodeTaskNotFound))
+	}
+	if task.Meta == nil || task.Meta.Res == nil {
+		return newStatusResponse(http.StatusBadRequest, restmodel.NewErrorResult("task has no resource"))
+	}
+
+	query := strings.TrimSpace(request.Query)
+	if query == "" {
+		query = task.Meta.Res.Name
+	}
+	fileNames := make([]string, 0, len(task.Meta.Res.Files))
+	for _, file := range task.Meta.Res.Files {
+		if file != nil {
+			fileNames = append(fileNames, file.Name)
+		}
+	}
+	search := fetcher.SourceSearchRequest{
+		Query:     query,
+		Size:      task.Meta.Res.Size,
+		InfoHash:  task.Meta.Res.Hash,
+		FileNames: fileNames,
+		Limit:     request.Limit,
+	}
+
+	ctx2, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	candidates, err := s.Downloader.SearchProtocolSources(ctx2, "bt", search)
+	if err != nil {
+		return newStatusResponse(http.StatusBadRequest, restmodel.NewErrorResult(err.Error()))
+	}
+
+	response := restmodel.SourceSearchResp{Query: query, Candidates: []restmodel.SourceCandidate{}}
+	for _, candidate := range candidates {
+		response.Candidates = append(response.Candidates, restmodel.SourceCandidate{
+			Name:         candidate.Name,
+			Size:         candidate.Size,
+			Seeders:      candidate.Seeders,
+			Leechers:     candidate.Leechers,
+			InfoHash:     candidate.InfoHash,
+			DownloadURL:  candidate.DownloadURL,
+			MatchScore:   candidate.MatchScore,
+			MatchReasons: candidate.MatchReasons,
+			SameInfoHash: candidate.SameInfoHash,
+		})
+		if candidate.MatchScore >= 35 {
+			response.Matched++
+		}
+	}
+	return newOKResponse(response)
 }
 
 func (s *Service) mirrorCandidates(ctx *Context) *Response {	var request restmodel.MirrorCandidatesReq

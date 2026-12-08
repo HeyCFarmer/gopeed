@@ -25,6 +25,8 @@ class TrackerSwarmPanel extends ConsumerStatefulWidget {
 class _TrackerSwarmPanelState extends ConsumerState<TrackerSwarmPanel> {
   bool _loading = false;
   Map<String, dynamic>? _result;
+  Map<String, dynamic>? _reachability;
+  bool _checkingReachability = false;
 
   Future<void> _probe() async {
     if (_loading) return;
@@ -41,12 +43,30 @@ class _TrackerSwarmPanelState extends ConsumerState<TrackerSwarmPanel> {
     }
   }
 
+  /// Checks which of the peers accept a connection. This separates a dead
+  /// swarm from a network that cannot reach the swarm.
+  Future<void> _checkReachability() async {
+    if (_checkingReachability) return;
+    setState(() => _checkingReachability = true);
+    try {
+      final result = await ref.read(gopeedServiceProvider).checkPeerReachability('bt', widget.taskId);
+      if (!mounted) return;
+      setState(() => _reachability = result);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _reachability = null);
+    } finally {
+      if (mounted) setState(() => _checkingReachability = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final result = _result;
     final trackers = (result?['trackers'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
     final peers = (result?['peers'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
+    final reachability = _reachability;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,6 +134,35 @@ class _TrackerSwarmPanelState extends ConsumerState<TrackerSwarmPanel> {
                   style: TextStyle(color: AppPalette.of(context).textSecondary, fontSize: 12),
                 ),
               ),
+            const SizedBox(height: 8),
+            shad.SecondaryButton(
+              onPressed: _checkingReachability ? null : () => _checkReachability(),
+              child: Text(
+                _checkingReachability ? l10n.trackerHealthChecking : l10n.testPeerReachability,
+              ),
+            ),
+            if (reachability != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.peerReachabilitySummary(
+                  '${(reachability['reachable'] as num?)?.toInt() ?? 0}',
+                  '${(reachability['total'] as num?)?.toInt() ?? 0}',
+                ),
+                style: TextStyle(color: AppPalette.of(context).textSecondary, fontSize: 12),
+              ),
+              for (final peer in (reachability['peers'] as List?)?.cast<Map<String, dynamic>>() ?? const [])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 1),
+                  child: Text(
+                    '${peer['ip'] ?? ''}:${peer['port'] ?? ''}  '
+                    '${peer['reachable'] == true ? l10n.peerReachable : l10n.peerUnreachable}',
+                    style: TextStyle(
+                      color: peer['reachable'] == true ? AppPalette.of(context).success : AppPalette.of(context).error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
           ],
         ],
       ],

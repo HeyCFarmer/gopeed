@@ -41,4 +41,14 @@ type config struct {
 	// hash. They are only used when a magnet link cannot be resolved on its
 	// own, and the metadata is always verified against the info hash.
 	MetadataProviders []string `json:"metadataProviders"`
+	// SearchEndpoints are user configured indexers that are queried when an
+	// alternative source is looked for. They use the Torznab API, so a
+	// local Jackett or Prowlarr instance works. Nothing is queried while
+	// the list is empty.
+	SearchEndpointsList []SearchEndpoint `json:"searchEndpoints"`
+	// PreCollectedSources are alternative sources that were collected
+	// ahead of time, for example by scripts/torrent/collect_sources.py.
+	// They are merged into the search result, so a build can ship a
+	// verified list without querying anything at runtime.
+	PreCollectedSources []fetcher.SourceCandidate `json:"preCollectedSources"`
 }

@@ -505,5 +505,16 @@
   "swarmSummary": "{peers} 个不重复的 peer，{total} 个 tracker 中有 {alive} 个响应",
   "swarmCounts": "{complete} 个做种 / {incomplete} 个下载",
   "swarmPeerList": "Peer 地址",
-  "swarmKnownBy": "被 {count} 个 tracker 知道"
+  "swarmKnownBy": "被 {count} 个 tracker 知道",
+  "testPeerReachability": "测试 peer 连通性",
+  "peerReachabilitySummary": "{total} 个 peer 中有 {reachable} 个可以连接",
+  "peerReachable": "可连接",
+  "peerUnreachable": "无法连接",
+  "searchAlternativeSources": "查找替代源",
+  "sourceSearchHint": "在 设置 → BT 中配置的索引站里搜索。不同来源不一定是同一个文件，所以不会自动下载。",
+  "sourceSearchEmpty": "没有找到替代源。",
+  "matchScore": "匹配度 {score}",
+  "sameInfoHash": "同一资源",
+  "searchEndpoints": "替代源搜索索引站",
+  "searchEndpointsHint": "兼容 Torznab 的索引站，每行一个：\"名称|URL\" 或 \"名称|URL|APIKEY\"。本机的 Jackett 或 Prowlarr 实例即可。列表为空时不会发起任何查询。"
 }

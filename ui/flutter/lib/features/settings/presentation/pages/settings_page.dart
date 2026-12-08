@@ -88,6 +88,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _customTrackersController = TextEditingController();
   final _dhtBootstrapNodesController = TextEditingController();
   final _metadataProvidersController = TextEditingController();
+  final _searchEndpointsController = TextEditingController();
   final _apiHostController = TextEditingController();
   final _apiPortController = TextEditingController();
   final _apiTokenController = TextEditingController();
@@ -127,6 +128,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _customTrackersController,
     _dhtBootstrapNodesController,
     _metadataProvidersController,
+    _searchEndpointsController,
   ];
 
   List<TextEditingController> get _startTextControllers => [
@@ -746,6 +748,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     subtitle: context.l10n.metadataProvidersHint,
                     child: _TextSettingControl(controller: _metadataProvidersController, minLines: 3),
                   ),
+                  SettingsItem(
+                    title: context.l10n.searchEndpoints,
+                    subtitle: context.l10n.searchEndpointsHint,
+                    child: _TextSettingControl(controller: _searchEndpointsController, minLines: 3),
+                  ),
                 ],
               ),
             ),
@@ -1118,6 +1125,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _customTrackersController.text = _config!.protocolConfig.bt.customTrackers.join('\n');
     _dhtBootstrapNodesController.text = _config!.protocolConfig.bt.dhtBootstrapNodes.join('\n');
     _metadataProvidersController.text = _config!.protocolConfig.bt.metadataProviders.join('\n');
+    _searchEndpointsController.text = _config!.protocolConfig.bt.searchEndpoints
+        .map((e) => [e.name, e.url, e.apiKey].where((part) => part.isNotEmpty).join('|'))
+        .join('\n');
     _syncingControllers = false;
   }
 
@@ -1269,6 +1279,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     config.protocolConfig.bt.customTrackers = _lines(_customTrackersController.text);
     config.protocolConfig.bt.dhtBootstrapNodes = _lines(_dhtBootstrapNodesController.text);
     config.protocolConfig.bt.metadataProviders = _lines(_metadataProvidersController.text);
+    config.protocolConfig.bt.searchEndpoints = _parseSearchEndpoints(_searchEndpointsController.text);
   }
 
   Future<bool> _saveConfig() async {
@@ -1460,6 +1471,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
 
     _mutateConfig((config) => config.extra.backgroundContinuedProcessing = enabled);
+  }
+
+  /// Parses the search endpoint lines. Every line is
+  /// "name|url" or "name|url|apikey". The name is optional.
+  List<SearchEndpoint> _parseSearchEndpoints(String text) {
+    final endpoints = <SearchEndpoint>[];
+    for (final line in _lines(text)) {
+      final parts = line.split('|');
+      if (parts.length < 2) continue;
+      endpoints.add(SearchEndpoint(
+        name: parts[0].trim(),
+        url: parts[1].trim(),
+        apiKey: parts.length > 2 ? parts[2].trim() : '',
+      ));
+    }
+    return endpoints;
   }
 
   List<String> _lines(String text) {

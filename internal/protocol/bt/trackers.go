@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/GopeedLab/gopeed/internal/fetcher"
+	"github.com/GopeedLab/gopeed/internal/netguard"
 )
 
 var defaultTrackerSubscribeURLs = []string{
@@ -104,6 +105,14 @@ func (fm *FetcherManager) NormalizeConfig(raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	c.MetadataProviders = uniqueTrackers(c.MetadataProviders)
+	if len(c.SearchEndpointsList) > SearchEndpointLimit {
+		return nil, errors.New("too many search endpoints")
+	}
+	for _, endpoint := range c.SearchEndpointsList {
+		if err := netguard.ValidateURLFormat(endpoint.URL); err != nil {
+			return nil, fmt.Errorf("invalid search endpoint: %w", err)
+		}
+	}
 	if c.State.TrackerSources == nil {
 		c.State.TrackerSources = map[string][]string{}
 	}

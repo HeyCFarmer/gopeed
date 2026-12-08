@@ -260,3 +260,67 @@ tracker 因此只知道「某个 IP 检查过我的健康状况」，**不知道
 # 只体检 tracker，输出可直接粘贴到「自定义 tracker」
 ./scripts/torrent/swarm_probe.py some.torrent --fetch-lists --health-only --format gopeed
 ```
+
+---
+
+## 死源诊断与替代源查找
+
+针对「某个种子没速度、疑似死源」，客户端里有三样工具：
+
+### 1. Peer 连通性测试
+
+**任务 → 统计（BT）→「查看 swarm 分布」→「测试 peer 连通性」**
+
+它会 TCP 探测 swarm 里的每个 peer 地址，区分两种完全不同的情况：
+
+- **peer 全部连不上** → 要么 swarm 已死（tracker 里的条目是陈旧的），
+  要么本地网络出不去。地址是哪个、连不上的是哪些，界面会直接列出来。
+- 只有部分连不上 → 网络部分受限，可以靠 IPv6 peer 或换网络解决。
+
+探针只打 tracker 报出来的地址，而且会拒绝 loopback 与私网目标，
+所以一个恶意 tracker 不能让客户端去扫你自己的内网服务。
+
+### 2. 查找替代源
+
+**任务 → 统计（BT）→「查找替代源」**
+
+在 **设置 → BT → 替代源搜索索引站** 里配置的索引站中搜索同一个发布，
+返回带**匹配度评分**的候选：
+
+| 匹配度 | 含义 |
+| --- | --- |
+| 100 | 同一个 info hash，可以直接共享 peer，不需要重下 |
+| 80 左右 | 大小完全一致 + 发布名一致，通常是同一个文件的不同种子 |
+| 35~50 | 大小接近，可能是不同压制/版本 |
+| 更低 | 基本无关，只是共享了几个标签 |
+
+> **不会自动下载。** 不同来源不一定是同一个文件——可能是不同的剪辑、
+> 不同的压制组，甚至是被人塞了东西的「同名」文件。评分和理由都摆出来，
+> 由你决定。
+
+索引站用 **Torznab API**，所以本机的 Jackett 或 Prowlarr 实例最省事：
+
+```
+名称|URL|APIKEY        # 每行一个，名称可省略
+```
+
+空列表时**不会发起任何查询**，搜索词也不会离开你配置的那个索引站。
+
+### 3. 编译前批量收集
+
+`scripts/torrent/collect_sources.py` 可以在编译前把替代源批量收集好，
+结果写进 JSON，随构建集成进客户端：
+
+```bash
+# 用本机 Jackett 搜索
+./scripts/torrent/collect_sources.py \
+    --torznab http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/api \
+    --dir ~/Downloads --out alternatives.json
+
+# 只测量各种子的 swarm 规模，不需要索引站
+./scripts/torrent/collect_sources.py --dir ~/Downloads --swarm-only --out alternatives.json
+```
+
+把 `alternatives.json` 里的 `sources` 数组放进配置的
+`protocolConfig.bt.preCollectedSources`，客户端搜索时会把它们与实时
+搜索结果合并——这样即使运行时没有索引站，也能用上这份事先核实过的清单。

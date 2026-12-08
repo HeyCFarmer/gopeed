@@ -16,6 +16,7 @@ import '../../task_record_localizations.dart';
 import '../task_progress_bar.dart';
 import 'peer_table.dart';
 import 'piece_map.dart';
+import 'alternative_source_panel.dart';
 import 'tracker_swarm_panel.dart';
 
 class TaskStatisticsTab extends ConsumerWidget {
@@ -287,6 +288,10 @@ class _BtStatistics extends StatelessWidget {
         _SectionTitle(context.l10n.swarmDistribution),
         const SizedBox(height: 12),
         TrackerSwarmPanel(taskId: task.id),
+        const _SectionDivider(),
+        _SectionTitle(context.l10n.searchAlternativeSources),
+        const SizedBox(height: 12),
+        AlternativeSourcePanel(taskId: task.id, taskName: task.name),
       ],
     );
   }

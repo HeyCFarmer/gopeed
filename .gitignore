@@ -32,3 +32,5 @@ cmd/web/dist/
 .test_storage/
 .test_download/
 /extensions
+# Python bytecode of the helper scripts
+scripts/torrent/__pycache__/

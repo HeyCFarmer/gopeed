@@ -243,6 +243,33 @@ Future<List<String>> getMirrorCandidates(String provider, String url) => _parse(
 /// When [infoHash] and [taskId] are both empty the backend runs a health
 /// check. It then probes with a dummy hash, so the trackers learn nothing
 /// about what the user is downloading.
+/// Probes the peers of a task and reports which of them accept a connection.
+Future<Map<String, dynamic>> checkPeerReachability(String protocol, String taskId) => _parse(
+  () => _request(
+    'api/v1/protocols/${Uri.encodeComponent(protocol)}/peers/reachability',
+    method: 'POST',
+    data: {'taskId': taskId},
+  ),
+  (json) => Map<String, dynamic>.from(json as Map),
+);
+
+/// Looks for alternative sources of a torrent.
+///
+/// The endpoints are configured by the user, so this only works when a search
+/// endpoint is set up.
+Future<Map<String, dynamic>> searchSources(String protocol, String taskId, {String? query, int? limit}) => _parse(
+  () => _request(
+    'api/v1/protocols/${Uri.encodeComponent(protocol)}/sources/search',
+    method: 'POST',
+    data: {
+      'taskId': taskId,
+      if (query != null && query.isNotEmpty) 'query': query,
+      if (limit != null) 'limit': limit,
+    },
+  ),
+  (json) => Map<String, dynamic>.from(json as Map),
+);
+
 Future<Map<String, dynamic>> checkTrackerHealth(String protocol, {String? infoHash, String? taskId}) => _parse(
   () => _request(
     'api/v1/protocols/${Uri.encodeComponent(protocol)}/trackers/health',

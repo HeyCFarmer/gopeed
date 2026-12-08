@@ -274,6 +274,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' \
 | Swarm 分布视图 | 任务 → 统计（BT）→ 「查看 swarm 分布」 | 只读地查询各 tracker，展示不重复 peer 数与做种/下载人数 |
 | DHT 引导节点 | 设置 → BT → 「DHT 引导节点」 | 替换内置 DHT bootstrap（国内 DHT 不通时的主要手段） |
 | 元数据提供者 | 设置 → BT → 「元数据提供者」 | 磁力链无法自行解析时，从 HTTP 元数据源取种子元数据 |
+| Peer 连通性测试 | 任务 → 统计（BT）→ swarm 分布 | 区分「swarm 死了」和「本地网络出不去」 |
+| 查找替代源 | 任务 → 统计（BT） | 在自建索引站里找同一个发布的其它种子，带匹配度评分 |
+| 编译前批量收集 | `scripts/torrent/collect_sources.py` | 事先核实好替代源清单，随构建集成进客户端 |
 
 ### 隐私设计
 

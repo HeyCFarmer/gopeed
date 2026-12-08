@@ -154,6 +154,71 @@ type StatefulFetcherManager interface {
 	SetStateStore(store ProtocolStateStore)
 }
 
+// TrackerPeerLister is an optional extension for protocols that can list the
+// peers the trackers report for a torrent.
+type TrackerPeerLister interface {
+	// ListTrackersPeers returns the peer addresses the trackers reported
+	// for the info hash. An empty hash must not be accepted.
+	ListTrackersPeers(ctx context.Context, rawConfig json.RawMessage, infoHash string) ([]PeerAddress, error)
+}
+
+// ProtocolSourceFinder is an optional extension for protocols that can look
+// for alternative sources of a torrent.
+//
+// The endpoints are configured by the user, so nothing is queried unless the
+// user set one up. The result is a list of candidates for the user to
+// inspect. Nothing is downloaded automatically.
+type ProtocolSourceFinder interface {
+	// SearchSources looks for alternative sources. The raw protocol
+	// configuration is handed over so the protocol can read its own search
+	// endpoints.
+	SearchSources(ctx context.Context, rawConfig json.RawMessage, request SourceSearchRequest) ([]SourceCandidate, error)
+}
+
+// SourceSearchRequest describes what to look for.
+type SourceSearchRequest struct {
+	// Query is the search term, normally the release name.
+	Query string `json:"query"`
+	// Size is the total size of the wanted torrent.
+	Size int64 `json:"size"`
+	// InfoHash is the info hash of the wanted torrent.
+	InfoHash string `json:"infoHash"`
+	// FileNames are the file names inside the wanted torrent.
+	FileNames []string `json:"fileNames"`
+	// Limit caps the number of candidates.
+	Limit int `json:"limit"`
+}
+
+// SourceCandidate is one alternative source for a torrent.
+type SourceCandidate struct {
+	Name         string   `json:"name"`
+	Size         int64    `json:"size"`
+	Seeders      int      `json:"seeders"`
+	Leechers     int      `json:"leechers"`
+	InfoHash     string   `json:"infoHash,omitempty"`
+	DownloadURL  string   `json:"downloadUrl"`
+	MatchScore   int      `json:"matchScore"`
+	MatchReasons []string `json:"matchReasons"`
+	SameInfoHash bool     `json:"sameInfoHash"`
+}
+
+// PeerReachability is the result of a TCP probe against one peer address.
+type PeerReachability struct {
+	IP        string `json:"ip"`
+	Port      int    `json:"port"`
+	Reachable bool   `json:"reachable"`
+	LatencyMs int64  `json:"latencyMs"`
+	Error     string `json:"error,omitempty"`
+}
+
+// PeerReachabilityChecker is an optional extension for protocols that can
+// check whether their peers are reachable.
+type PeerReachabilityChecker interface {
+	// CheckPeers probes the peer addresses and reports which of them
+	// accept a connection.
+	CheckPeers(ctx context.Context, peers []PeerAddress) ([]PeerReachability, error)
+}
+
 // PeerAddress is one peer address reported by a tracker.
 type PeerAddress struct {
 	IP   string `json:"ip"`

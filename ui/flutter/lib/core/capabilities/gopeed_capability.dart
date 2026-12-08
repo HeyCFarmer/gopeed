@@ -22,6 +22,13 @@ abstract final class GopeedMethods {
   /// dummy hash, so the trackers learn nothing about what the user is
   /// downloading.
   static const checkTrackerHealth = RpcMethod<Map<String, dynamic>, Map<String, dynamic>>('gopeed.trackers.health');
+
+  /// Probes the peers of a task and reports which of them accept a
+  /// connection.
+  static const checkPeerReachability = RpcMethod<Map<String, dynamic>, Map<String, dynamic>>('gopeed.peers.reachability');
+
+  /// Looks for alternative sources of a torrent.
+  static const searchSources = RpcMethod<Map<String, dynamic>, Map<String, dynamic>>('gopeed.sources.search');
   static const resolve = RpcMethod<ResolveTask, ResolveResult>('gopeed.resolve');
   static const releaseResolve = RpcMethod<String, RpcUnit>('gopeed.releaseResolve');
   static const createTask = RpcMethod<CreateTask, String>('gopeed.task.create');
@@ -63,6 +70,17 @@ class GopeedService {
         'protocol': protocol,
         if (infoHash != null) 'infoHash': infoHash,
         if (taskId != null) 'taskId': taskId,
+      });
+
+  Future<Map<String, dynamic>> checkPeerReachability(String protocol, String taskId) =>
+      _invoker.invoke(GopeedMethods.checkPeerReachability, {'protocol': protocol, 'taskId': taskId});
+
+  Future<Map<String, dynamic>> searchSources(String protocol, String taskId, {String? query, int? limit}) =>
+      _invoker.invoke(GopeedMethods.searchSources, {
+        'protocol': protocol,
+        'taskId': taskId,
+        if (query != null && query.isNotEmpty) 'query': query,
+        if (limit != null) 'limit': limit,
       });
   Future<ResolveResult> resolve(ResolveTask request) => _invoker.invoke(GopeedMethods.resolve, request);
   Future<void> releaseResolve(String id) async => _invoker.invoke(GopeedMethods.releaseResolve, id);

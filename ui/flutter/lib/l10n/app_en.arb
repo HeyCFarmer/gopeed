@@ -742,5 +742,16 @@
   "swarmSummary": "{peers} unique peers, {alive} of {total} trackers answered",
   "swarmCounts": "{complete} seed / {incomplete} leech",
   "swarmPeerList": "Peer addresses",
-  "swarmKnownBy": "known by {count} tracker(s)"
+  "swarmKnownBy": "known by {count} tracker(s)",
+  "testPeerReachability": "Test peer connectivity",
+  "peerReachabilitySummary": "{reachable} of {total} peer(s) accept a connection",
+  "peerReachable": "reachable",
+  "peerUnreachable": "unreachable",
+  "searchAlternativeSources": "Find alternative sources",
+  "sourceSearchHint": "Searches the indexers configured in Settings → BT. A different source is not necessarily the same file, so nothing is downloaded automatically.",
+  "sourceSearchEmpty": "No alternative source was found.",
+  "matchScore": "match {score}",
+  "sameInfoHash": "same torrent",
+  "searchEndpoints": "Indexers for alternative sources",
+  "searchEndpointsHint": "Torznab compatible indexers, one per line: \"name|url\" or \"name|url|apikey\". A local Jackett or Prowlarr instance works. Nothing is queried while the list is empty."
 }

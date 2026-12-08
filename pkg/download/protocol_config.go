@@ -46,6 +46,63 @@ func (d *Downloader) CheckTrackerHealth(ctx context.Context, protocol string, in
 	return checker.ProbeTrackers(ctx, raw, infoHash)
 }
 
+// ProbeTaskPeers reports which peers of a torrent can be reached.
+//
+// It separates the two reasons a torrent can stall: the swarm is dead, or
+// the local network cannot reach it. The peer addresses come from the
+// trackers, so only those are probed.
+func (d *Downloader) ProbeTaskPeers(ctx context.Context, protocol string, infoHash string) ([]fetcher.PeerReachability, error) {
+	fm, err := d.protocolManager(protocol)
+	if err != nil {
+		return nil, err
+	}
+	lister, ok := fm.(fetcher.TrackerPeerLister)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnSupportedProtocol, protocol)
+	}
+	checker, ok := fm.(fetcher.PeerReachabilityChecker)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnSupportedProtocol, protocol)
+	}
+	value, err := d.readProtocolConfig(protocol)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	peers, err := lister.ListTrackersPeers(ctx, raw, infoHash)
+	if err != nil {
+		return nil, err
+	}
+	return checker.CheckPeers(ctx, peers)
+}
+
+// SearchProtocolSources looks for alternative sources of a torrent.
+//
+// The search endpoints are configured by the user, so nothing is queried
+// unless the user set one up.
+func (d *Downloader) SearchProtocolSources(ctx context.Context, protocol string, request fetcher.SourceSearchRequest) ([]fetcher.SourceCandidate, error) {
+	fm, err := d.protocolManager(protocol)
+	if err != nil {
+		return nil, err
+	}
+	finder, ok := fm.(fetcher.ProtocolSourceFinder)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnSupportedProtocol, protocol)
+	}
+	value, err := d.readProtocolConfig(protocol)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	return finder.SearchSources(ctx, raw, request)
+}
+
 func jsonObject(v any) (map[string]json.RawMessage, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {

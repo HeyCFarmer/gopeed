@@ -173,6 +173,60 @@ func ValidateURLFormat(raw string) error {
 	return nil
 }
 
+// SafeClientAllowPrivate returns a client that may connect to private and
+// loopback addresses. It is used for the endpoints the user configured on
+// purpose, such as a local indexer.
+func SafeClientAllowPrivate(timeout time.Duration, maxRedirects int) *http.Client {
+	transport := &http.Transport{
+		Proxy:                 nil,
+		DialContext:           (&net.Dialer{Timeout: timeout}).DialContext,
+		TLSHandshakeTimeout:   timeout,
+		ResponseHeaderTimeout: timeout,
+		MaxIdleConns:          8,
+		IdleConnTimeout:       30 * time.Second,
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= maxRedirects {
+				return fmt.Errorf("too many redirects")
+			}
+			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+				return fmt.Errorf("redirect to scheme %q is not allowed", req.URL.Scheme)
+			}
+			if req.URL.User != nil {
+				return fmt.Errorf("redirect must not contain credentials")
+			}
+			return nil
+		},
+	}
+}
+
+// ValidateUserConfiguredURL checks a URL that the user typed in on purpose.
+//
+// Unlike a tracker from a subscription list, such a URL is not untrusted: the
+// user points it at a specific service of their own, for example a Jackett
+// instance running on the same machine. Private and loopback addresses are
+// therefore allowed, so the service is reachable. The scheme and the
+// credential rules still apply.
+func ValidateUserConfiguredURL(ctx context.Context, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("URL scheme %q is not allowed", u.Scheme)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("URL has no host")
+	}
+	if u.User != nil {
+		return fmt.Errorf("URL must not contain credentials")
+	}
+	return nil
+}
+
 // NormalizeTrackerURL trims a tracker URL and rejects the shapes that are
 // not usable announce endpoints.
 func NormalizeTrackerURL(raw string) (string, error) {

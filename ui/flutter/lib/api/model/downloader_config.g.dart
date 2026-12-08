@@ -155,6 +155,10 @@ BtConfig _$BtConfigFromJson(Map<String, dynamic> json) => BtConfig(
   disablePex: json['disablePex'] as bool? ?? false,
   dhtBootstrapNodes: (json['dhtBootstrapNodes'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],
   metadataProviders: (json['metadataProviders'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],
+  searchEndpoints: (json['searchEndpoints'] as List<dynamic>?)
+          ?.map((e) => SearchEndpoint.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
 )..state = BtState.fromJson(json['state'] as Map<String, dynamic>?);
 
 Map<String, dynamic> _$BtConfigToJson(BtConfig instance) => <String, dynamic>{
@@ -170,6 +174,7 @@ Map<String, dynamic> _$BtConfigToJson(BtConfig instance) => <String, dynamic>{
   'disablePex': instance.disablePex,
   'dhtBootstrapNodes': instance.dhtBootstrapNodes,
   'metadataProviders': instance.metadataProviders,
+  'searchEndpoints': instance.searchEndpoints.map((e) => e.toJson()).toList(),
 };
 
 Ed2kConfig _$Ed2kConfigFromJson(Map<String, dynamic> json) => Ed2kConfig(
@@ -344,4 +349,17 @@ ArchiveConfig _$ArchiveConfigFromJson(Map<String, dynamic> json) => ArchiveConfi
 Map<String, dynamic> _$ArchiveConfigToJson(ArchiveConfig instance) => <String, dynamic>{
   'autoExtract': instance.autoExtract,
   'deleteAfterExtract': instance.deleteAfterExtract,
+};
+
+
+SearchEndpoint _$SearchEndpointFromJson(Map<String, dynamic> json) => SearchEndpoint(
+  name: json['name'] as String? ?? '',
+  url: json['url'] as String? ?? '',
+  apiKey: json['apiKey'] as String? ?? '',
+);
+
+Map<String, dynamic> _$SearchEndpointToJson(SearchEndpoint instance) => <String, dynamic>{
+  'name': instance.name,
+  'url': instance.url,
+  'apiKey': instance.apiKey,
 };

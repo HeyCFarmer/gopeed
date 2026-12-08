@@ -183,6 +183,11 @@ class BtConfig {
   /// metadata is always verified against the info hash.
   List<String> metadataProviders;
 
+  /// Indexers that are queried when an alternative source is looked for.
+  /// They use the Torznab API, so a local Jackett or Prowlarr instance
+  /// works. Nothing is queried while the list is empty.
+  List<SearchEndpoint> searchEndpoints;
+
   BtConfig({
     this.trackerSubscribeUrls = const [],
     this.autoUpdateTrackers = true,
@@ -195,6 +200,7 @@ class BtConfig {
     this.disablePex = false,
     this.dhtBootstrapNodes = const [],
     this.metadataProviders = const [],
+    this.searchEndpoints = const [],
   });
 
   factory BtConfig.fromJson(Map<String, dynamic> json) => _$BtConfigFromJson(json);
@@ -263,6 +269,24 @@ class ExtraConfig {
       json == null ? ExtraConfig() : _$ExtraConfigFromJson(json);
 
   Map<String, dynamic> toJson() => _$ExtraConfigToJson(this);
+}
+
+@JsonSerializable()
+class SearchEndpoint {
+  /// A label shown in the interface.
+  String name;
+
+  /// The Torznab compatible search endpoint.
+  String url;
+
+  /// The api key of the endpoint, when it needs one.
+  String apiKey;
+
+  SearchEndpoint({this.name = '', this.url = '', this.apiKey = ''});
+
+  factory SearchEndpoint.fromJson(Map<String, dynamic> json) => _$SearchEndpointFromJson(json);
+
+  Map<String, dynamic> toJson() => _$SearchEndpointToJson(this);
 }
 
 @JsonSerializable()
