@@ -192,3 +192,71 @@ Android 之外，`cmd/gopeed` 是独立的 CLI：
 ```bash
 go build -tags nosqlite -ldflags="-w -s" -o dist/gopeed ./cmd/gopeed
 ```
+
+---
+
+## BT 增强功能
+
+针对「老片/少种子下载慢或解析不出来」，本地构建多了 4 项功能。
+
+### 1. Tracker 健康检查
+
+**设置 → BT → 「检查 tracker 可用性」**
+
+逐个探测 tracker 是否可用，列出状态与延迟，可以一键「只保留可用的 tracker」
+写回自定义 tracker 列表。
+
+**检查不使用任何 info hash。** 后端以一个固定的假 hash 去 announce，
+tracker 因此只知道「某个 IP 检查过我的健康状况」，**不知道你在下载什么**。
+这一点有回归测试保证（`TestProbeTrackersHealthCheckUsesDummyHash`）。
+
+### 2. Swarm 分布视图
+
+**任务 → 统计（BT）→ 「查看 swarm 分布」**
+
+用当前任务的 info hash 只读地查询各个 tracker，展示：
+
+- 不重复的 peer 数量
+- 每个 tracker 报告的做种 / 下载人数
+
+**原理**：`.torrent` 里的 announce 列表是创建时的快照，而 tracker 维护的是
+一张**全局 hash 表**——只要有 peer 曾经向它 announce 过这个 hash，它就仍然
+记得这个 peer。所以直接问更多 tracker，能挖出 announce 列表够不到的 peer。
+
+这个视图只读：不修改客户端，也不会替任务发起 announce。
+
+### 3. DHT 引导节点
+
+**设置 → BT → 「DHT 引导节点」**，每行一个 `host:port`。
+
+留空则使用内置节点。国内网络下 UDP DHT 经常被限速，换成可达的引导节点
+往往能直接解决「磁力链解析不出来」。
+
+### 4. 元数据提供者
+
+**设置 → BT → 「元数据提供者」**，每行一个 URL。
+
+磁力链的元数据本来需要「某个 peer 先有」。配置元数据提供者后，可以从 HTTP
+源直接取种子元数据。磁力链自带 `xs=` / `as=`（BEP-9）时也会自动使用。
+
+> **返回的元数据必须与请求的 info hash 一致才会被采用**，否则提供者可以把
+> 完全不同的种子伪装成用户要的那个。这一点由代码强制，并有回归测试。
+
+### 隐私与安全
+
+| 项 | 行为 |
+| --- | --- |
+| 健康检查 | 使用固定假 hash，不泄露任何 torrent 信息 |
+| swarm 视图 | 只对用户已创建的任务使用真实 hash，全程只读 |
+| DHT 节点 / 元数据源 | **默认空**，不配置就没有额外出站 |
+| 所有用户可配地址 | 经 `internal/netguard` 校验：拒绝 loopback / 私网 / link-local，连接固定到已校验地址以防 DNS 重绑定 |
+
+### 配套命令行工具
+
+```bash
+# 用多 tracker 探测真实 peer 分布（不依赖 GUI）
+./scripts/torrent/swarm_probe.py some.torrent --fetch-lists
+
+# 只体检 tracker，输出可直接粘贴到「自定义 tracker」
+./scripts/torrent/swarm_probe.py some.torrent --fetch-lists --health-only --format gopeed
+```
